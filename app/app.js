@@ -11,6 +11,7 @@
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
 const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const EMB = new URLSearchParams(location.search).get('emb') === '1';
 /* `lim` vem do maos.js (mesmo âmbito global) */
 
 /* ---------------- acessibilidade ---------------- */
@@ -410,6 +411,7 @@ function esperaPalco(msg) {
 
 async function abrirSignerBeats(t, beats, opcoes) {
   const o = opcoes || {};
+  if (globalThis.VIDEO_MODO && globalThis.VIDEO_MODO.pararVideo) globalThis.VIDEO_MODO.pararVideo();
   if (!document.getElementById('sg-painel')) montarSigner();
   if (!SG.aberto) SG.origem = document.activeElement;
   SG.texto = t;
@@ -973,7 +975,7 @@ const matchRoute = (hash) => {
   return null;
 };
 
-const NAV = [['/', 'Sinalizar'], ['/dicionario', 'Dicionário']];
+const NAV = [['/', 'Sinalizar'], ['/video', 'Vídeos e Filmes'], ['/dicionario', 'Dicionário']];
 
 /* Ilustrações dos cartões. Tudo a `currentColor` e a opacidades: a mesma arte
    serve o tema claro, o escuro e o contraste alto sem cores cravadas. Só
@@ -1021,6 +1023,21 @@ const ARTE = {
         <rect x="14" y="68" width="40" height="9" rx="4.5" fill="currentColor" fill-opacity=".3"/>
       </g>
     </svg>`,
+  /* Ecrã de cinema com janela overlay da sinalizadora no canto. */
+  video: `<svg viewBox="0 0 320 186" fill="none" aria-hidden="true">
+      <rect x="24" y="24" width="240" height="138" rx="16" fill="currentColor" fill-opacity=".12" stroke="currentColor" stroke-opacity=".58" stroke-width="2.5"/>
+      <rect x="38" y="38" width="212" height="92" rx="9" fill="currentColor" fill-opacity=".09"/>
+      <circle cx="132" cy="84" r="24" fill="currentColor" fill-opacity=".88"/>
+      <path d="M125 73l19 11-19 11z" fill="var(--surface)"/>
+      <rect x="42" y="140" width="144" height="8" rx="4" fill="currentColor" fill-opacity=".35"/>
+      <rect x="42" y="140" width="78" height="8" rx="4" fill="currentColor" fill-opacity=".85"/>
+      <g transform="translate(204 78)">
+        <rect width="92" height="78" rx="13" fill="var(--surface)" stroke="currentColor" stroke-width="3"/>
+        <rect width="92" height="20" rx="10" fill="currentColor" fill-opacity=".18"/>
+        <circle cx="46" cy="40" r="10" fill="currentColor" fill-opacity=".85"/>
+        <path d="M27 66c3-11 35-11 38 0" stroke="currentColor" stroke-width="4.5" stroke-linecap="round"/>
+      </g>
+    </svg>`,
   /* O livro aberto do léxico e a lupa. */
   dicionario: `<svg viewBox="0 0 320 186" fill="none" aria-hidden="true">
       <path d="M160 52 56 62v82l104 12 104-12V62z" fill="currentColor" fill-opacity=".1" stroke="currentColor" stroke-opacity=".55" stroke-width="2.5" stroke-linejoin="round"/>
@@ -1063,6 +1080,7 @@ const ARTE = {
 };
 
 function shell(conteudo, ativo) {
+  if (EMB) return `<main id="conteudo" tabindex="-1">${conteudo}</main>`;
   const itens = NAV.map(([href, rotulo]) => `<a href="#${href}" class="nav-a${ativo === href ? ' on' : ''}"${ativo === href ? ' aria-current="page"' : ''}>${rotulo}</a>`).join('');
   return `
     <header class="topo">
@@ -1132,6 +1150,17 @@ function vistaSinalizar() {
         </span>
       </span>
     </button>
+    <a class="modo-card video" href="#/video">
+      <span class="mode-art">${ARTE.video}</span>
+      <span class="mode-copy">
+        <span class="mode-name">Vídeos e Filmes</span>
+        <span class="mode-sub">Vê filmes com legendas ou áudio ao vivo e a sinalizadora em overlay.</span>
+        <span class="mode-foot">
+          <span class="mode-cta">Abrir leitor de vídeo</span>
+          <span class="mode-go" aria-hidden="true">▶</span>
+        </span>
+      </span>
+    </a>
     <a class="modo-card dicionario" href="#/dicionario">
       <span class="mode-art">${ARTE.dicionario}</span>
       <span class="mode-copy">
@@ -1673,20 +1702,36 @@ function ligarDicionario() {
 }
 
 on('/', vistaSinalizar);
+on('/video', () => window.VIDEO_MODO ? window.VIDEO_MODO.vista() : '');
 on('/dicionario', vistaDicionario);
+
+window.AGATHA_BRIDGE = {
+  analisarEmBeats,
+  pausa,
+  espera3d,
+  casaSigner,
+  devolverAvatar,
+  getA11y: () => A11Y,
+  salvarA11y: aplicarA11y,
+  pedirSinais,
+};
 
 /* ---------------- arranque ---------------- */
 function render() {
   const m = matchRoute(location.hash || '#/');
   const view = m ? m.view : vistaSinalizar;
-  const ativo = (location.hash || '').replace(/^#/, '').split('?')[0] === '/dicionario' ? '/dicionario' : '/';
+  const rota = (location.hash || '').replace(/^#/, '').split('?')[0] || '/';
+  const ativo = NAV.some(([href]) => href === rota) ? rota : '/';
   const app = document.getElementById('app');
+  if (window.VIDEO_MODO && window.VIDEO_MODO.desmontar) window.VIDEO_MODO.desmontar();
   esconderSelecao();
   fecharSigner(true);
   app.innerHTML = shell(view(m ? m.params : {}), ativo);
   const live = document.getElementById('route-live');
-  if (live) live.textContent = ativo === '/dicionario' ? 'Dicionário' : 'Sinalizar';
+  const nomes = { '/': 'Sinalizar', '/video': 'Vídeos e Filmes', '/dicionario': 'Dicionário' };
+  if (live) live.textContent = nomes[ativo] || 'Sinalizar';
   if (ativo === '/dicionario') ligarDicionario();
+  else if (ativo === '/video' && window.VIDEO_MODO && window.VIDEO_MODO.ligar) window.VIDEO_MODO.ligar();
   else ligarSinalizar(m ? m.params : {});
   montarA11y();
   /* carregar no separador onde já estamos não muda o hash: leva ao topo e
@@ -1703,10 +1748,21 @@ function render() {
 
 window.addEventListener('hashchange', render);
 document.addEventListener('DOMContentLoaded', () => {
+  document.documentElement.classList.toggle('emb', EMB);
   aplicarA11y();
   render();
   montarSelecao();
   montarSigner();
+  if (EMB && window.parent !== window) {
+    window.addEventListener('message', (ev) => {
+      if (ev.source !== window.parent || ev.origin === 'null' || !ev.data || ev.data.tipo !== 'pamosii-sinalizar') return;
+      const t = String(ev.data.texto || '').replace(/\u0000/g, '').trim().slice(0, 6000);
+      const ok = t.length >= 2;
+      if (ok) abrirSigner(t);
+      window.parent.postMessage({ tipo: 'pamosii-signer-recebido', id: ev.data.id, ok }, ev.origin);
+    });
+    window.parent.postMessage({ tipo: 'pamosii-signer-pronto' }, '*');
+  }
 });
 
 /* Em localhost o service worker esconde ficheiros acabados de editar; só é usado

@@ -19,6 +19,7 @@
   ],
   "shortcuts": [
     { "name": "Sinalizar", "short_name": "Sinalizar", "url": "./#/", "description": "Cola um texto ou legendas e vê a glosa em sinais." },
+    { "name": "Vídeos e Filmes", "short_name": "Vídeos", "url": "./#/video", "description": "Vê filmes com legendas ou áudio e a sinalizadora em overlay." },
     { "name": "Dicionário", "short_name": "Dicionário", "url": "./#/dicionario", "description": "Procurar uma palavra e ver a forma da mão que a representa." }
   ]
 }

@@ -24,13 +24,13 @@
   if (window.top !== window) return;
   if (document.getElementById('pamosii-signer-host')) return;
 
-  const SITE = 'https://7dark7cloud7.github.io/pamosii-viva-surdo';
+  const SITE = 'https://vivasurdo.vercel.app';
   const WIDGET = SITE + '/?emb=1';
   const MAX_TEXTO = 6000;
   const BLOCOS = 'p,li,h1,h2,h3,h4,h5,h6,figcaption,blockquote,td,summary';
   const INTERACTIVO = 'a[href],button,summary,input,select,textarea,label,[role="button"],[contenteditable]';
 
-  const estado = { aberto: false, aponta: false, pronto: false, espera: '', alvo: null };
+  const estado = { aberto: false, aponta: false, video: false, pronto: false, espera: '', alvo: null, ultLeg: '', vidTimer: 0 };
   let host, sombra, painel, caixote, botao, iframe;
 
   /* ---------- 1. o painel (shadow DOM fechado: a página não nos vê por dentro) ---------- */
@@ -80,9 +80,10 @@
   </button>
   <div class="caixote" id="painel" role="region" aria-label="Agatha Signer">
     <div class="barra">
-      <strong>Agatha Signer — apontar para sinalizar</strong>
+      <strong>Agatha Signer — overlay e sinalização</strong>
       <button class="btn" type="button" id="aponta" aria-pressed="false">Apontar a um texto</button>
       <button class="btn" type="button" id="selec">Sinalizar a selecção</button>
+      <button class="btn" type="button" id="video-leg" aria-pressed="false">Legendas de vídeo</button>
       <button class="btn x" type="button" id="fecha" aria-label="Fechar o painel do Agatha Signer">×</button>
     </div>
     <p class="recado" id="recado" hidden></p>
@@ -100,6 +101,7 @@
     sombra.getElementById('fecha').addEventListener('click', fecharPainel);
     sombra.getElementById('aponta').addEventListener('click', () => { estado.aponta ? apontarDesligar() : apontarLigar(); });
     sombra.getElementById('selec').addEventListener('click', mandarSeleccao);
+    sombra.getElementById('video-leg').addEventListener('click', () => { estado.video ? videoDesligar() : videoLigar(); });
     document.body.appendChild(host);
 
     setTimeout(() => {
@@ -129,7 +131,7 @@
   function carregarIframe() {
     iframe = document.createElement('iframe');
     iframe.setAttribute('title', 'Agatha Signer');
-    iframe.setAttribute('src', WIDGET + '#/pamosii');
+    iframe.setAttribute('src', WIDGET + '#/');
     iframe.setAttribute('allow', 'fullscreen');
     iframe.setAttribute('referrerpolicy', 'no-referrer-when-downgrade');
     painel.appendChild(iframe);
@@ -316,6 +318,59 @@
     document.removeEventListener('click', onClick, true);
     document.removeEventListener('keydown', onTecla, true);
     if (estado.alvo) { estado.alvo.classList.remove('pamosii-alvo'); estado.alvo = null; }
+  }
+
+  /* ---------- 3b. modo legendas de vídeo (YouTube, Netflix, HTML5) ---------- */
+  function lerLegendaAtivaPagina() {
+    const seletores = [
+      '.ytp-caption-segment',
+      '.player-timedtext-text-container',
+      '.atvwebplayersdk-captions-text',
+      '[data-testid="subtitles-text"]',
+      '.vjs-text-track-display'
+    ];
+    for (const sel of seletores) {
+      const nos = Array.from(document.querySelectorAll(sel));
+      const txt = nos.map(n => (n.textContent || '').trim()).filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
+      if (txt.length >= 2) return txt;
+    }
+    const vids = Array.from(document.querySelectorAll('video'));
+    for (const v of vids) {
+      if (!v.textTracks) continue;
+      for (let i = 0; i < v.textTracks.length; i++) {
+        const tr = v.textTracks[i];
+        if (tr.mode !== 'showing' || !tr.activeCues || !tr.activeCues.length) continue;
+        const txt = Array.from(tr.activeCues).map(c => String(c.text || '').replace(/<[^>]+>/g, '').trim()).filter(Boolean).join(' ').trim();
+        if (txt.length >= 2) return txt;
+      }
+    }
+    return '';
+  }
+
+  function videoLigar() {
+    apontarDesligar();
+    estado.video = true;
+    estado.ultLeg = '';
+    const b = sombra && sombra.getElementById('video-leg');
+    if (b) b.setAttribute('aria-pressed', 'true');
+    aviso('Modo legendas de vídeo ligado: activa as legendas (CC) no YouTube/Netflix/leitor e a Agatha acompanha.');
+    clearInterval(estado.vidTimer);
+    estado.vidTimer = setInterval(() => {
+      if (!estado.video) return;
+      const txt = lerLegendaAtivaPagina();
+      if (txt && txt !== estado.ultLeg) {
+        estado.ultLeg = txt;
+        mandar(txt);
+      }
+    }, 550);
+  }
+
+  function videoDesligar() {
+    estado.video = false;
+    clearInterval(estado.vidTimer);
+    estado.vidTimer = 0;
+    const b = sombra && sombra.getElementById('video-leg');
+    if (b) b.setAttribute('aria-pressed', 'false');
   }
 
   /* ---------- 4. arrancar ---------- */
