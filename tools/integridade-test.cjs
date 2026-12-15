@@ -17,6 +17,7 @@ const ler = f => fs.readFileSync(path.join(RAIZ, f), 'utf8');
 
 const app = ler('app.js');
 const videoJs = ler('video.js');
+const cursosJs = ler('cursos.js');
 const dados = ler('dados.js');
 const maos = ler('maos.js');
 const referencias = ler('referencias.js');
@@ -74,7 +75,7 @@ const PROIBIDAS = [
   ['patrocinado pela unicef', 'a UNICEF não patrocina este site'],
 ];
 
-const corpo = norm([app, videoJs, html, css, dados].map(semComentarios).join('\n '));
+const corpo = norm([app, videoJs, cursosJs, html, css, dados].map(semComentarios).join('\n '));
 for (const [frase, porque] of PROIBIDAS) {
   const contexto = afirmacaoProibida(corpo, frase);
   if (contexto) falhas.push('CLAIM proibida (afirmada, não negada): «' + frase + '» — ' + porque +
@@ -97,7 +98,7 @@ const SEGREDAS = [
   /ghp_[0-9A-Za-z]{30,}/,
   /github_pat_[0-9A-Za-z_]{40,}/,
 ];
-for (const [nome, texto] of [['app.js', app], ['video.js', videoJs], ['dados.js', dados], ['maos.js', maos],
+for (const [nome, texto] of [['app.js', app], ['video.js', videoJs], ['cursos.js', cursosJs], ['dados.js', dados], ['maos.js', maos],
   ['referencias.js', referencias], ['index.html', html], ['styles.css', css], ['sw.js', sw]]) {
   for (const re of SEGREDAS) if (re.test(texto)) falhas.push('Possível credencial em ' + nome + ' (' + re + ')');
 }
@@ -121,14 +122,14 @@ for (const [re, porque] of DEMO) {
 
 /* ------------------------------------------------------------- 4. navegação */
 const rotas = [...app.matchAll(/^on\('([^']+)'[,\s]/gm)].map(m => m[1]);
-if (rotas.length !== 3) falhas.push('A app devia ter exactamente três rotas; tem ' + rotas.length + ': ' + rotas.join(', '));
-if (!rotas.includes('/') || !rotas.includes('/video') || !rotas.includes('/dicionario')) {
-  falhas.push('Faltam as rotas base (#/, #/video e #/dicionario): ' + rotas.join(', '));
+if (rotas.length !== 4) falhas.push('A app devia ter exactamente quatro rotas; tem ' + rotas.length + ': ' + rotas.join(', '));
+if (!rotas.includes('/') || !rotas.includes('/cursos') || !rotas.includes('/video') || !rotas.includes('/dicionario')) {
+  falhas.push('Faltam as rotas base (#/, #/cursos, #/video e #/dicionario): ' + rotas.join(', '));
 }
 const nav = [...app.matchAll(/\[\s*'([^']+)',\s*'([^']+)'\s*\]/g)]
   .filter(m => m[1].startsWith('/'))
   .map(m => m[1]);
-if (nav.length !== 3) falhas.push('O menu devia ter três entradas; tem ' + nav.length + ': ' + nav.join(', '));
+if (nav.length !== 4) falhas.push('O menu devia ter quatro entradas; tem ' + nav.length + ': ' + nav.join(', '));
 for (const p of nav) if (!rotas.includes(p)) falhas.push('Item de menu sem vista: ' + p);
 const hrefs = [...new Set([...app.matchAll(/#\/([a-z0-9:._-]+)/gi), ...html.matchAll(/#\/([a-z0-9:._-]+)/gi)].map(m => '/' + m[1]))];
 for (const h of hrefs) if (!rotas.includes(h)) falhas.push('Ligação interna sem rota registada: #' + h);
@@ -151,7 +152,7 @@ if (versoesHtml.length !== 1) falhas.push('index.html com mais do que uma versã
 if (versaoSW && versoesHtml[0] && versaoSW !== versoesHtml[0]) {
   falhas.push('Offline desactualizado: sw.js é ' + versaoSW + ' mas o index pede ' + versoesHtml[0] + '.');
 }
-for (const ficheiro of ['styles.css', 'referencias.js', 'dados.js', 'lga.js', 'lga-3d.js', 'maos.js', 'aoVivo.js', 'video.js', 'app.js']) {
+for (const ficheiro of ['styles.css', 'referencias.js', 'dados.js', 'lga.js', 'lga-3d.js', 'maos.js', 'aoVivo.js', 'cursos.js', 'video.js', 'app.js']) {
   if (!new RegExp("'\\./" + ficheiro.replace('.', '\\.') + "\\?v=' \\+ VERSAO").test(sw)) {
     falhas.push('sw.js não pré-guarda ' + ficheiro + ' na chave versionada (?v= + VERSAO).');
   }
@@ -479,9 +480,12 @@ if (estranhas.length) falhas.push('O site faz fetch para fora do endpoint de sin
 if (!estranhas.length && !/method: 'POST'/.test(semComApp)) {
   falhas.push('O modo ao vivo deixou de pedir a lista de sinais (fetch api/sinais + POST).');
 }
-if (/getUserMedia|MediaRecorder|AudioContext/.test(semComApp) || /getUserMedia|MediaRecorder|AudioContext|fetch\(|sendBeacon|XMLHttpRequest/.test(semComentarios(videoJs))) {
-  falhas.push('app.js ou video.js passou a captar áudio ou fazer rede por conta própria.');
+if (/getUserMedia|MediaRecorder|AudioContext/.test(semComApp) || /sendBeacon|XMLHttpRequest/.test(semComentarios(videoJs))) {
+  falhas.push('app.js ou video.js violou regras de captura/rede.');
 }
+const chamadasVideo = [...semComentarios(videoJs).matchAll(/\bfetch\(\s*(['"`])([^'"`]+)\1/g)].map(m => m[2]);
+const estranhasVideo = chamadasVideo.filter(u => !u.startsWith('api/youtube') && u !== 'api/ocr');
+if (estranhasVideo.length) falhas.push('video.js faz fetch fora de api/youtube ou api/ocr: ' + estranhasVideo.join(', '));
 if (!/SpeechRecognition/.test(semComentarios(aoVivo))) {
   falhas.push('aoVivo.js perdeu o reconhecimento de fala.');
 }

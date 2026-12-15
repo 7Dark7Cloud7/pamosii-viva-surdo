@@ -24,13 +24,13 @@
   if (window.top !== window) return;
   if (document.getElementById('pamosii-signer-host')) return;
 
-  const SITE = 'https://vivasurdo.vercel.app';
+  const SITE = 'https://viva-surdo.vercel.app';
   const WIDGET = SITE + '/?emb=1';
   const MAX_TEXTO = 6000;
-  const BLOCOS = 'p,li,h1,h2,h3,h4,h5,h6,figcaption,blockquote,td,summary';
+  const BLOCOS = 'p,li,h1,h2,h3,h4,h5,h6,figcaption,blockquote,td,summary,.selectable-text,[data-pre-plain-text]';
   const INTERACTIVO = 'a[href],button,summary,input,select,textarea,label,[role="button"],[contenteditable]';
 
-  const estado = { aberto: false, aponta: false, video: false, pronto: false, espera: '', alvo: null, ultLeg: '', vidTimer: 0 };
+  const estado = { aberto: false, aponta: false, video: false, vivo: false, pronto: false, espera: '', alvo: null, ultLeg: '', vidTimer: 0 };
   let host, sombra, painel, caixote, botao, iframe;
 
   /* ---------- 1. o painel (shadow DOM fechado: a página não nos vê por dentro) ---------- */
@@ -80,10 +80,11 @@
   </button>
   <div class="caixote" id="painel" role="region" aria-label="Agatha Signer">
     <div class="barra">
-      <strong>Agatha Signer — overlay e sinalização</strong>
-      <button class="btn" type="button" id="aponta" aria-pressed="false">Apontar a um texto</button>
-      <button class="btn" type="button" id="selec">Sinalizar a selecção</button>
-      <button class="btn" type="button" id="video-leg" aria-pressed="false">Legendas de vídeo</button>
+      <strong>Viva Surdo · Overlay</strong>
+      <button class="btn" type="button" id="aponta" aria-pressed="false">👆 Clicar texto</button>
+      <button class="btn" type="button" id="selec">Selecção</button>
+      <button class="btn" type="button" id="video-leg" aria-pressed="false">🎬 Auto Vídeo / WhatsApp</button>
+      <button class="btn" type="button" id="ao-vivo-ext" aria-pressed="false">🎤 Ouvir ao vivo</button>
       <button class="btn x" type="button" id="fecha" aria-label="Fechar o painel do Agatha Signer">×</button>
     </div>
     <p class="recado" id="recado" hidden></p>
@@ -102,7 +103,9 @@
     sombra.getElementById('aponta').addEventListener('click', () => { estado.aponta ? apontarDesligar() : apontarLigar(); });
     sombra.getElementById('selec').addEventListener('click', mandarSeleccao);
     sombra.getElementById('video-leg').addEventListener('click', () => { estado.video ? videoDesligar() : videoLigar(); });
+    sombra.getElementById('ao-vivo-ext').addEventListener('click', alternarAoVivoExt);
     document.body.appendChild(host);
+    vigiarVideosNaPagina();
 
     setTimeout(() => {
       if (!estado.pronto) {
@@ -132,9 +135,21 @@
     iframe = document.createElement('iframe');
     iframe.setAttribute('title', 'Agatha Signer');
     iframe.setAttribute('src', WIDGET + '#/');
-    iframe.setAttribute('allow', 'fullscreen');
+    iframe.setAttribute('allow', 'microphone; fullscreen');
     iframe.setAttribute('referrerpolicy', 'no-referrer-when-downgrade');
     painel.appendChild(iframe);
+  }
+
+  function alternarAoVivoExt() {
+    if (!estado.aberto) { estado.aberto = true; abrirPainel(); }
+    estado.vivo = !estado.vivo;
+    const b = sombra && sombra.getElementById('ao-vivo-ext');
+    if (b) b.setAttribute('aria-pressed', String(estado.vivo));
+    if (estado.pronto && iframe && iframe.contentWindow) {
+      iframe.contentWindow.postMessage({ tipo: 'pamosii-ao-vivo' }, SITE);
+    } else {
+      aviso('A abrir o modo de escuta ao vivo no overlay…');
+    }
   }
 
   /* ---------- 2. mandar texto para o painel ---------- */
@@ -320,11 +335,12 @@
     if (estado.alvo) { estado.alvo.classList.remove('pamosii-alvo'); estado.alvo = null; }
   }
 
-  /* ---------- 3b. modo legendas de vídeo (YouTube, Netflix, HTML5) ---------- */
+  /* ---------- 3b. modo auto vídeo / WhatsApp ---------- */
   function lerLegendaAtivaPagina() {
     const seletores = [
       '.ytp-caption-segment',
       '.player-timedtext-text-container',
+      '.player-timedtext',
       '.atvwebplayersdk-captions-text',
       '[data-testid="subtitles-text"]',
       '.vjs-text-track-display'
@@ -333,6 +349,14 @@
       const nos = Array.from(document.querySelectorAll(sel));
       const txt = nos.map(n => (n.textContent || '').trim()).filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
       if (txt.length >= 2) return txt;
+    }
+    if (location.hostname.includes('whatsapp.com')) {
+      const msgs = Array.from(document.querySelectorAll('[data-pre-plain-text] .selectable-text, .message-in .selectable-text'));
+      const ult = msgs[msgs.length - 1];
+      if (ult) {
+        const txt = (ult.textContent || '').replace(/\s+/g, ' ').trim();
+        if (txt.length >= 2) return txt;
+      }
     }
     const vids = Array.from(document.querySelectorAll('video'));
     for (const v of vids) {
@@ -345,6 +369,31 @@
       }
     }
     return '';
+  }
+
+  function vigiarVideosNaPagina() {
+    let pilula = null;
+    const checar = () => {
+      const temVideo = Array.from(document.querySelectorAll('video')).some(v => {
+        const r = v.getBoundingClientRect();
+        return r.width > 180 && r.height > 100;
+      });
+      if (temVideo && !pilula && !estado.aberto) {
+        pilula = document.createElement('button');
+        pilula.type = 'button';
+        pilula.textContent = '🤟 Traduzir vídeo (Viva Surdo)';
+        pilula.style.cssText = 'position:fixed;right:18px;bottom:76px;z-index:2147483645;padding:10px 14px;border-radius:999px;border:2px solid #fff;background:#1C4F9C;color:#fff;font:700 13px/1 system-ui,sans-serif;cursor:pointer;box-shadow:0 8px 22px rgba(0,0,0,.35);';
+        pilula.addEventListener('click', () => {
+          pilula.remove(); pilula = null;
+          if (!estado.aberto) { estado.aberto = true; abrirPainel(); }
+          videoLigar();
+        });
+        document.body.appendChild(pilula);
+      } else if ((!temVideo || estado.aberto) && pilula) {
+        pilula.remove(); pilula = null;
+      }
+    };
+    setInterval(checar, 2000);
   }
 
   function videoLigar() {

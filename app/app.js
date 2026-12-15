@@ -16,9 +16,36 @@ const EMB = new URLSearchParams(location.search).get('emb') === '1';
 
 /* ---------------- acessibilidade ---------------- */
 const A11Y_KEY = 'vs.a11y';
-const A11Y_PADRAO = { temaEscuro: false, contraste: false, movimento: false, escala: 100, brilhoAoVivo: 'horizonte' };
+const A11Y_PADRAO = { temaEscuro: false, contraste: false, movimento: false, modoLeve: false, escala: 100, brilhoAoVivo: 'horizonte', cursosFeitos: [] };
 let A11Y = { ...A11Y_PADRAO };
 try { A11Y = { ...A11Y_PADRAO, ...(JSON.parse(localStorage.getItem(A11Y_KEY) || '{}')) }; } catch (e) { /* sem armazenamento */ }
+
+let _motor3dPromessa = null;
+function carregarScript3D(src) {
+  return new Promise((ok, falha) => {
+    const s = document.createElement('script');
+    s.src = src;
+    s.async = false;
+    s.onload = ok;
+    s.onerror = falha;
+    document.body.appendChild(s);
+  });
+}
+window.garantirMotor3D = async function garantirMotor3D() {
+  if (A11Y.modoLeve) return false;
+  if (window.AVATAR && window.SINAL3D) return true;
+  if (!_motor3dPromessa) {
+    _motor3dPromessa = (async () => {
+      const v = 'vs142';
+      if (!window.THREE) await carregarScript3D('vendor/three.min.js?v=' + v);
+      if (!window.THREE || !window.THREE.GLTFLoader) await carregarScript3D('vendor/GLTFLoader.js?v=' + v);
+      if (!window.AVATAR) await carregarScript3D('avatar.js?v=' + v);
+      if (!window.SINAL3D) await carregarScript3D('sinal3d.js?v=' + v);
+      return !!(window.AVATAR && window.SINAL3D);
+    })().catch((e) => { _motor3dPromessa = null; throw e; });
+  }
+  return _motor3dPromessa;
+};
 
 function aplicarA11y() {
   const h = document.documentElement;
@@ -56,6 +83,7 @@ function montarA11y() {
         <label class="a11y-linha"><input type="checkbox" data-a11y="temaEscuro"> Fundo escuro</label>
         <label class="a11y-linha"><input type="checkbox" data-a11y="contraste"> Contraste alto</label>
         <label class="a11y-linha"><input type="checkbox" data-a11y="movimento"> Parar animações</label>
+        <label class="a11y-linha"><input type="checkbox" data-a11y="modoLeve"> Modo económico 2D (poupa megas)</label>
         <label class="a11y-linha a11y-escala">Texto
           <select data-a11y="escala">
             <option value="100">100%</option><option value="115">115%</option>
@@ -436,12 +464,26 @@ async function abrirSignerBeats(t, beats, opcoes) {
   $('#sg-fechar').focus({ preventScroll: true });
 
   const palco = $('#sg-palco');
-  if (!(window.AVATAR && window.SINAL3D)) {
-    esperaPalco('O modelo 3D não carregou.');
-    return;
-  }
   if (!SG.beats.length && !o.vivo) {
     esperaPalco('Sem sinais para esta frase. Escreve outra.');
+    return;
+  }
+  if (!A11Y.modoLeve) {
+    try { await window.garantirMotor3D(); } catch (e) { /* cai para 2D */ }
+  }
+  if (A11Y.modoLeve || !(window.AVATAR && window.SINAL3D)) {
+    const espera = palco.querySelector('.sg-espera');
+    if (espera) espera.remove();
+    SG.passos = SG.beats.map((b, i) => ({ beat: i, dur: b.dur || 650, b }));
+    SG.inicio = [];
+    let acc = 0;
+    SG.passos.forEach((p) => { SG.inicio[p.beat] = acc; acc += p.dur; });
+    SG.total = acc;
+    SG.poses = SG.passos;
+    SG.pronto = true;
+    if (!SG.poses.length) return;
+    if (A11Y.movimento || matchMedia('(prefers-reduced-motion: reduce)').matches) desenharSigner(0);
+    else tocarSigner();
     return;
   }
   try {
@@ -450,7 +492,7 @@ async function abrirSignerBeats(t, beats, opcoes) {
     if (!SG.aberto) { devolverAvatar(); return; }
     const espera = palco.querySelector('.sg-espera');
     if (espera) espera.remove();
-    /* painel de 100dvh: enquadra dos joelhos ao alto dos braços */
+    /* enquadramento profissional de intérprete (cintura/peito até acima da cabeça) */
     AVATAR.enquadrar('joelhos', 1.0);
     montarTimeline();
     SG.pronto = true;
@@ -825,8 +867,32 @@ function beatEm(t) {
 }
 
 function desenharSigner(t) {
-  if (!SG.poses || !SG.poses.length || !(window.AVATAR && AVATAR.pronto)) return;
-  AVATAR.mostrar(SG.poses, t);
+  if (!SG.poses || !SG.poses.length) return;
+  if (!A11Y.modoLeve && window.AVATAR && AVATAR.pronto) {
+    AVATAR.mostrar(SG.poses, t);
+  } else if (window.maoCena) {
+    const palco = $('#sg-palco');
+    if (palco) {
+      const bIdx = beatEm(t);
+      const b = SG.beats[bIdx];
+      let svgBox = palco.querySelector('.sg-svg2d');
+      if (!svgBox) {
+        svgBox = document.createElement('div');
+        svgBox.className = 'sg-svg2d';
+        palco.prepend(svgBox);
+      }
+      if (!b || !b.rotulo) {
+        const rep = { forma: FORMAS_MAO.abre, pos: [-1.04, 0.96, 0.30], rot: [6, 180, 186] };
+        const repE = { forma: FORMAS_MAO.abre, pos: [1.04, 0.96, 0.30], rot: [0, -180, -186] };
+        svgBox.innerHTML = maoCena({ dir: rep, esq: repE }, 'Sinalizador em repouso');
+      } else {
+        const d = { forma: b.forma, pos: b.pos0, rot: b.rot0 };
+        const e = { forma: b.forma, pos: [-b.pos0[0], b.pos0[1], b.pos0[2]], rot: [b.rot0[0], -b.rot0[1], -b.rot0[2]] };
+        const repE = { forma: FORMAS_MAO.abre, pos: [1.04, 0.96, 0.30], rot: [0, -180, -186] };
+        svgBox.innerHTML = maoCena(b.duas ? { dir: d, esq: e } : { dir: d, esq: repE }, 'Sinal ' + b.rotulo);
+      }
+    }
+  }
   const beat = beatEm(t);
   if (beat !== SG.beat) { SG.beat = beat; marcarChipsSigner(); }
 }
@@ -975,7 +1041,7 @@ const matchRoute = (hash) => {
   return null;
 };
 
-const NAV = [['/', 'Sinalizar'], ['/video', 'Vídeos e Filmes'], ['/dicionario', 'Dicionário']];
+const NAV = [['/', 'Início'], ['/cursos', 'Cursos'], ['/video', 'Vídeos'], ['/dicionario', 'Dicionário']];
 
 /* Ilustrações dos cartões. Tudo a `currentColor` e a opacidades: a mesma arte
    serve o tema claro, o escuro e o contraste alto sem cores cravadas. Só
@@ -1038,6 +1104,13 @@ const ARTE = {
         <path d="M27 66c3-11 35-11 38 0" stroke="currentColor" stroke-width="4.5" stroke-linecap="round"/>
       </g>
     </svg>`,
+  /* Capelo e livro de academia para os cursos com sinalizador. */
+  cursos: `<svg viewBox="0 0 320 186" fill="none" aria-hidden="true">
+      <path d="M160 32 48 76l112 44 112-44z" fill="currentColor" fill-opacity=".22" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/>
+      <path d="M90 94v44c0 16 32 26 70 26s70-10 70-26V94" fill="currentColor" fill-opacity=".14" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/>
+      <path d="M254 84v46" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>
+      <circle cx="254" cy="136" r="7" fill="currentColor"/>
+    </svg>`,
   /* O livro aberto do léxico e a lupa. */
   dicionario: `<svg viewBox="0 0 320 186" fill="none" aria-hidden="true">
       <path d="M160 52 56 62v82l104 12 104-12V62z" fill="currentColor" fill-opacity=".1" stroke="currentColor" stroke-opacity=".55" stroke-width="2.5" stroke-linejoin="round"/>
@@ -1079,62 +1152,158 @@ const ARTE = {
     </svg>`,
 };
 
-function shell(conteudo, ativo) {
-  if (EMB) return `<main id="conteudo" tabindex="-1">${conteudo}</main>`;
-  const itens = NAV.map(([href, rotulo]) => `<a href="#${href}" class="nav-a${ativo === href ? ' on' : ''}"${ativo === href ? ' aria-current="page"' : ''}>${rotulo}</a>`).join('');
-  return `
-    <header class="topo">
-      <div class="topo-ini">
-        <a class="marca" href="#/" aria-label="Viva Surdo, início">
-          <img src="assets/logo-mark.png" alt="" width="24" height="24">
-          <span>Viva Surdo</span>
-        </a>
-      </div>
-      <nav class="nav" aria-label="Principal">${itens}</nav>
-      <div class="topo-fim" id="a11y-root"></div>
-    </header>
-    <main id="conteudo" tabindex="-1">${conteudo}</main>
-    <footer class="rodape">
-      <div class="rodape-linha">
-        <img class="rodape-marca" src="assets/logo-emblem.png" alt="" width="41" height="34">
-        <p>Protótipo da Viva Surdo. As associações palavra-sinal estão <b>por validar</b> por sinalizadores surdos.</p>
-      </div>
-      <div class="rodape-creditos">
-        <p class="creditos-marcas">
-          <span class="credito-marca">
-            <img src="assets/logo-mark.png" alt="" width="18" height="18">
-            <span>Viva Surdo</span>
-          </span>
-          <span class="credito-e" aria-hidden="true">+</span>
-          <span class="credito-marca credito-hf" tabindex="0" aria-describedby="credito-nif">
-            <span class="credito-sigla" aria-hidden="true">HF</span>
-            <span>Horizonte Futuro</span>
-            <span class="credito-nif" id="credito-nif" role="tooltip">NIF 5002540410</span>
-          </span>
-        </p>
-        <p class="creditos-txt">Aplicação criada pela <b>Horizonte Futuro</b> em parceria com a <b>Viva Surdo</b>.</p>
-        <p class="creditos-dir">Todos os direitos reservados 2026.</p>
-      </div>
-    </footer>`;
+const NAV_ICONS = {
+  '/': '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>',
+  '/cursos': '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>',
+  '/video': '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="3"/><polygon points="10,8.5 16,12 10,15.5" fill="currentColor" stroke="none"/></svg>',
+  '/dicionario': '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>',
+};
+
+function resumoProgressoAcad() {
+  const todos = (window.CURSOS_MODO && window.CURSOS_MODO.todosCursos) ? window.CURSOS_MODO.todosCursos() : [];
+  const feitos = Array.isArray(A11Y.cursosFeitos) ? A11Y.cursosFeitos : [];
+  const total = todos.length || 23;
+  const conc = todos.length ? feitos.filter(id => todos.some(c => c.id === id)).length : feitos.length;
+  const pct = total ? Math.round((conc / total) * 100) : 0;
+  return { conc, total, pct };
 }
 
-/* ---------------- vista: sinalizar ---------------- */
-function vistaSinalizar() {
+function shell(conteudo, ativo) {
+  if (EMB) return `<main id="conteudo" tabindex="-1">${conteudo}</main>`;
+  const itens = NAV.map(([href, rotulo]) =>
+    `<a href="#${href}" class="nav-a${ativo === href ? ' on' : ''}"${ativo === href ? ' aria-current="page"' : ''}>${NAV_ICONS[href] || ''}<span>${rotulo}</span></a>`
+  ).join('');
+  const prog = resumoProgressoAcad();
+  const temaLbl = A11Y.temaEscuro ? 'Modo Claro' : 'Modo Escuro';
+  const temaIco = A11Y.temaEscuro ? '☀️' : '🌙';
   return `
-  <section class="entrada">
-    <p class="kicker">Protótipo · Viva Surdo</p>
-    <h1>Texto em,<br><em>sinais</em> out.</h1>
-    <p class="sub">Escreve, carrega um ficheiro ou fala: a ${SINALIZADOR.nome} acompanha em gestos de estudo, gesto a gesto.</p>
+    <div class="app-shell">
+      <aside class="sidebar" aria-label="Navegação da Academia">
+        <a class="marca sidebar-marca" href="#/" aria-label="Viva Surdo, início">
+          <img src="assets/logo-mark.png" alt="" width="30" height="30">
+          <span>
+            <strong>Viva Surdo</strong>
+            <small>Academia LGA</small>
+          </span>
+        </a>
+        <nav class="nav sidebar-nav" aria-label="Principal">${itens}</nav>
+        <div class="sidebar-prog">
+          <div class="sidebar-prog-topo">
+            <span>Progresso</span>
+            <b>${prog.conc}/${prog.total}</b>
+          </div>
+          <div class="acad-prog-trilho"><div class="acad-prog-barra" style="width:${prog.pct}%"></div></div>
+          <p class="sidebar-prog-nota">246 sinais LGA · 12 aulas oficiais</p>
+        </div>
+      </aside>
+      <div class="app-main">
+        <header class="topo">
+          <div class="topo-ini">
+            <a class="marca topo-marca-mob" href="#/" aria-label="Viva Surdo, início">
+              <img src="assets/logo-mark.png" alt="" width="26" height="26">
+              <span>Viva Surdo</span>
+            </a>
+            <span class="topo-selo-desk">Plataforma Acessível de Sinais &amp; Cursos</span>
+          </div>
+          <div class="topo-fim">
+            <button type="button" class="tema-btn" id="tema-toggle" aria-pressed="${!!A11Y.temaEscuro}" title="Alternar tema claro/escuro">
+              <span aria-hidden="true">${temaIco}</span><span>${temaLbl}</span>
+            </button>
+            <div id="a11y-root"></div>
+          </div>
+        </header>
+        <main id="conteudo" tabindex="-1">${conteudo}</main>
+        <footer class="rodape">
+          <div class="rodape-linha">
+            <img class="rodape-marca" src="assets/logo-emblem.png" alt="" width="41" height="34">
+            <p>Protótipo da Viva Surdo. As associações palavra-sinal estão <b>por validar</b> por sinalizadores surdos.</p>
+          </div>
+          <div class="rodape-creditos">
+            <p class="creditos-marcas">
+              <span class="credito-marca">
+                <img src="assets/logo-mark.png" alt="" width="18" height="18">
+                <span>Viva Surdo</span>
+              </span>
+              <span class="credito-e" aria-hidden="true">+</span>
+              <span class="credito-marca credito-hf" tabindex="0" aria-describedby="credito-nif">
+                <span class="credito-sigla" aria-hidden="true">HF</span>
+                <span>Horizonte Futuro</span>
+                <span class="credito-nif" id="credito-nif" role="tooltip">NIF 5002540410</span>
+              </span>
+            </p>
+            <p class="creditos-txt">Aplicação criada pela <b>Horizonte Futuro</b> em parceria com a <b>Viva Surdo</b>.</p>
+            <p class="creditos-dir">Todos os direitos reservados 2026.</p>
+          </div>
+        </footer>
+      </div>
+      <nav class="tabbar-mobile" aria-label="Navegação rápida">${itens}</nav>
+    </div>`;
+}
+
+/* ---------------- vista: sinalizar (Painel da Academia) ---------------- */
+function vistaSinalizar() {
+  const prog = resumoProgressoAcad();
+  return `
+  <section class="acad-hero-banner">
+    <div class="acad-hero-copy">
+      <p class="kicker">Academia Viva Surdo · Língua Gestual Angolana</p>
+      <h1>Aprende, traduz vídeos e explora <em>sinais</em>.</h1>
+      <p class="sub">Uma plataforma visual feita para a comunidade surda: cursos práticos do YouTube, leitor de vídeos com overlay 3D da sinalizadora, pregações e dicionário LGA.</p>
+      <div class="acad-hero-ctas">
+        <a class="bt primario" href="#/cursos">Explorar Cursos ▶</a>
+        <a class="bt sky" href="#/video">Abrir Vídeos c/ Overlay</a>
+      </div>
+    </div>
+    <div class="acad-hero-stats" aria-label="Resumo da Academia">
+      <div class="acad-stat">
+        <strong>246</strong>
+        <span>Sinais LGA 3D</span>
+      </div>
+      <div class="acad-stat">
+        <strong>12</strong>
+        <span>Aulas Oficiais</span>
+      </div>
+      <div class="acad-stat">
+        <strong>${prog.conc}/${prog.total}</strong>
+        <span>Aulas Concluídas</span>
+      </div>
+      <div class="acad-stat">
+        <strong>4,3 MB</strong>
+        <span>Avatar Leve 3D</span>
+      </div>
+    </div>
   </section>
 
-  <section class="modo-grid" aria-label="Começar">
+  <section class="modo-grid" aria-label="Ferramentas principais">
+    <a class="modo-card cursos" href="#/cursos">
+      <span class="mode-art">${ARTE.cursos}</span>
+      <span class="mode-copy">
+        <span class="mode-name">Cursos &amp; Aulas</span>
+        <span class="mode-sub">LGA oficial, Excel, Canva, Finanças e pregações com sinalizador.</span>
+        <span class="mode-foot">
+          <span class="mode-cta">Explorar cursos</span>
+          <span class="mode-go" aria-hidden="true">→</span>
+        </span>
+      </span>
+    </a>
+    <a class="modo-card video" href="#/video">
+      <span class="mode-art">${ARTE.video}</span>
+      <span class="mode-copy">
+        <span class="mode-name">Vídeos, Filmes &amp; YouTube</span>
+        <span class="mode-sub">Vê filmes, links do YouTube, áudios ou captura o ecrã com o boneco por cima.</span>
+        <span class="mode-foot">
+          <span class="mode-cta">Abrir leitor de vídeo</span>
+          <span class="mode-go" aria-hidden="true">▶</span>
+        </span>
+      </span>
+    </a>
     <button class="modo-card texto" type="button" data-modo="texto">
       <span class="mode-art">${ARTE.texto}</span>
       <span class="mode-copy">
-        <span class="mode-name">Texto</span>
-        <span class="mode-sub">Uma caixa de texto, ou um ficheiro .txt, .srt, .vtt ou PDF.</span>
+        <span class="mode-name">Texto &amp; Ficheiros</span>
+        <span class="mode-sub">Escreve ou abre .txt, .srt, .vtt ou PDF e vê os sinais passo a passo.</span>
         <span class="mode-foot">
-          <span class="mode-cta">Abrir a caixa de texto</span>
+          <span class="mode-cta">Abrir caixa de texto</span>
           <span class="mode-go" aria-hidden="true">↗</span>
         </span>
       </span>
@@ -1143,35 +1312,42 @@ function vistaSinalizar() {
       <span class="mode-art">${ARTE.aoVivo}</span>
       <span class="mode-copy">
         <span class="mode-name">Traduzir ao vivo</span>
-        <span class="mode-sub">Fala em português: a transcrição escolhe os sinais do léxico.</span>
+        <span class="mode-sub">Fala ou ouve o ambiente pelo microfone com sinais em tempo real.</span>
         <span class="mode-foot">
-          <span class="mode-cta">Ligar o microfone</span>
+          <span class="mode-cta">Ligar microfone</span>
           <span class="mode-go" aria-hidden="true">●</span>
         </span>
       </span>
     </button>
-    <a class="modo-card video" href="#/video">
-      <span class="mode-art">${ARTE.video}</span>
-      <span class="mode-copy">
-        <span class="mode-name">Vídeos e Filmes</span>
-        <span class="mode-sub">Vê filmes com legendas ou áudio ao vivo e a sinalizadora em overlay.</span>
-        <span class="mode-foot">
-          <span class="mode-cta">Abrir leitor de vídeo</span>
-          <span class="mode-go" aria-hidden="true">▶</span>
-        </span>
-      </span>
-    </a>
-    <a class="modo-card dicionario" href="#/dicionario">
-      <span class="mode-art">${ARTE.dicionario}</span>
-      <span class="mode-copy">
-        <span class="mode-name">Dicionário</span>
-        <span class="mode-sub">Duas línguas, cada palavra com o sinal, a aula e o vídeo de origem.</span>
-        <span class="mode-foot">
-          <span class="mode-cta">Abrir o dicionário</span>
-          <span class="mode-go" aria-hidden="true">→</span>
-        </span>
-      </span>
-    </a>
+  </section>
+
+  <section class="destaque-sec" aria-label="Trilhos e vídeos em destaque">
+    <div class="destaque-cab">
+      <h2>Trilhos da Academia &amp; Vídeos Prontos</h2>
+      <a class="destaque-ver" href="#/dicionario?fonte=lga">Dicionário LGA →</a>
+    </div>
+    <div class="destaque-grid">
+      <a class="destaque-item cor-azul" href="#/video?demo=basico">
+        <span class="destaque-tag">0 MB · Instantâneo</span>
+        <strong>Vídeo Básico em LGA</strong>
+        <small>Dia a dia em Angola com overlay 3D</small>
+      </a>
+      <a class="destaque-item cor-violeta" href="#/video?demo=billy">
+        <span class="destaque-tag">Pregação · 0 MB</span>
+        <strong>Billy Graham — Fé e Esperança</strong>
+        <small>Mensagem traduzida em sinais</small>
+      </a>
+      <a class="destaque-item cor-verde" href="#/cursos">
+        <span class="destaque-tag">Formação · YouTube</span>
+        <strong>Excel, Canva &amp; Finanças</strong>
+        <small>Cursos práticos com sinalizador</small>
+      </a>
+      <a class="destaque-item cor-ouro" href="#/dicionario?fonte=lga">
+        <span class="destaque-tag">246 sinais · 3D</span>
+        <strong>Dicionário LGA</strong>
+        <small>Vocabulário das 12 aulas oficiais</small>
+      </a>
+    </div>
   </section>
 
   <details class="nota">
@@ -1228,11 +1404,8 @@ function espera3d(carregados, total) {
 }
 
 function ligarSinalizar(params) {
-  /* O modelo 3D é um GLB de 13 MB. A página inicial já o começa a descarregar
-     para a casa fora do ecrã, assim o painel abre com o trabalho adiantado. */
-  if (window.AVATAR && window.SINAL3D) {
-    AVATAR.init(casaSigner(), { progresso: espera3d }).catch(() => {});
-  }
+  /* O motor 3D e o GLB só carregam quando o utilizador abre um sinalizador,
+     poupando megabytes a quem navega pela página inicial, cursos ou dicionário. */
 
   const caixa = $('#caixa-texto');
   const txt = $('#txt'), recado = $('#recado'), conta = $('#editor-conta');
@@ -1702,7 +1875,8 @@ function ligarDicionario() {
 }
 
 on('/', vistaSinalizar);
-on('/video', () => window.VIDEO_MODO ? window.VIDEO_MODO.vista() : '');
+on('/cursos', () => window.CURSOS_MODO ? CURSOS_MODO.vista() : '');
+on('/video', () => window.VIDEO_MODO ? VIDEO_MODO.vista() : '');
 on('/dicionario', vistaDicionario);
 
 window.AGATHA_BRIDGE = {
@@ -1728,12 +1902,22 @@ function render() {
   fecharSigner(true);
   app.innerHTML = shell(view(m ? m.params : {}), ativo);
   const live = document.getElementById('route-live');
-  const nomes = { '/': 'Sinalizar', '/video': 'Vídeos e Filmes', '/dicionario': 'Dicionário' };
-  if (live) live.textContent = nomes[ativo] || 'Sinalizar';
+  const nomes = { '/': 'Início', '/cursos': 'Cursos', '/video': 'Vídeos', '/dicionario': 'Dicionário' };
+  if (live) live.textContent = nomes[ativo] || 'Início';
   if (ativo === '/dicionario') ligarDicionario();
+  else if (ativo === '/cursos' && window.CURSOS_MODO && window.CURSOS_MODO.ligar) window.CURSOS_MODO.ligar();
   else if (ativo === '/video' && window.VIDEO_MODO && window.VIDEO_MODO.ligar) window.VIDEO_MODO.ligar();
   else ligarSinalizar(m ? m.params : {});
   montarA11y();
+  const temaBtn = document.getElementById('tema-toggle');
+  if (temaBtn) {
+    temaBtn.addEventListener('click', () => {
+      A11Y.temaEscuro = !A11Y.temaEscuro;
+      aplicarA11y();
+      temaBtn.setAttribute('aria-pressed', String(!!A11Y.temaEscuro));
+      temaBtn.innerHTML = `<span aria-hidden="true">${A11Y.temaEscuro ? '☀️' : '🌙'}</span><span>${A11Y.temaEscuro ? 'Modo Claro' : 'Modo Escuro'}</span>`;
+    });
+  }
   /* carregar no separador onde já estamos não muda o hash: leva ao topo e
      limpa os filtros do dicionário, em vez de não fazer nada */
   $$('.nav .nav-a, .marca').forEach(a => a.addEventListener('click', (e) => {
@@ -1746,20 +1930,91 @@ function render() {
   }));
 }
 
+window.sgUsarTextoExterno = function sgUsarTextoExterno(texto, origem) {
+  if (typeof texto !== 'string') return false;
+  const limpo = texto.replace(/\u0000/g, '').replace(/\s+/g, ' ').trim().slice(0, 6000);
+  if (limpo.length < 2) return false;
+  abrirSigner(limpo);
+  return true;
+};
+
+/* ---------------- modo clicar em texto (estilo VLibras) ---------------- */
+let CLICAR_SINAL = false;
+const CLICAR_ALVO = 'p,h1,h2,h3,li,blockquote,.sub,.mode-sub,.vid-cue-x,.lga-ve,.ref-ve,.nota p';
+const CLICAR_IGNORAR = 'a,button,input,select,textarea,label,[role="button"],.topo,.rodape,#sg-painel,#vl-fab,#vl-aviso';
+
+function montarBotaoVLibras() {
+  if (EMB || document.getElementById('vl-fab')) return;
+  const fab = document.createElement('button');
+  fab.id = 'vl-fab';
+  fab.type = 'button';
+  fab.className = 'vl-fab';
+  fab.setAttribute('aria-pressed', 'false');
+  fab.setAttribute('aria-label', 'Clicar em qualquer texto da página para sinalizar');
+  fab.title = 'Modo Clicar em Texto (estilo VLibras)';
+  fab.innerHTML = '<img src="assets/logo-mark.png" alt="" width="24" height="24"><span>Clicar texto</span>';
+
+  const aviso = document.createElement('div');
+  aviso.id = 'vl-aviso';
+  aviso.className = 'vl-aviso';
+  aviso.hidden = true;
+  aviso.innerHTML = '<span>Modo clique activo: toca ou clica em qualquer texto para a Agatha sinalizar.</span><button type="button" id="vl-sair">Sair</button>';
+
+  const definir = (on) => {
+    CLICAR_SINAL = !!on;
+    document.documentElement.classList.toggle('modo-clicar-sinal', CLICAR_SINAL);
+    fab.classList.toggle('on', CLICAR_SINAL);
+    fab.setAttribute('aria-pressed', String(CLICAR_SINAL));
+    aviso.hidden = !CLICAR_SINAL;
+  };
+
+  fab.addEventListener('click', () => definir(!CLICAR_SINAL));
+  aviso.querySelector('#vl-sair').addEventListener('click', () => definir(false));
+
+  document.addEventListener('click', (e) => {
+    if (!CLICAR_SINAL) return;
+    if (e.target.closest(CLICAR_IGNORAR)) return;
+    const alvo = e.target.closest(CLICAR_ALVO);
+    if (!alvo) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const txt = (alvo.innerText || alvo.textContent || '').replace(/\s+/g, ' ').trim();
+    if (txt.length >= 2) {
+      definir(false);
+      abrirSigner(txt);
+    }
+  }, true);
+
+  document.addEventListener('keydown', (e) => {
+    if (CLICAR_SINAL && e.key === 'Escape') definir(false);
+  });
+
+  document.body.appendChild(fab);
+  document.body.appendChild(aviso);
+}
+
 window.addEventListener('hashchange', render);
 document.addEventListener('DOMContentLoaded', () => {
+  const q = new URLSearchParams(location.search);
   document.documentElement.classList.toggle('emb', EMB);
   aplicarA11y();
   render();
   montarSelecao();
   montarSigner();
+  montarBotaoVLibras();
+  if (EMB && q.get('vivo') === '1') {
+    abrirAoVivo();
+  }
   if (EMB && window.parent !== window) {
     window.addEventListener('message', (ev) => {
-      if (ev.source !== window.parent || ev.origin === 'null' || !ev.data || ev.data.tipo !== 'pamosii-sinalizar') return;
-      const t = String(ev.data.texto || '').replace(/\u0000/g, '').trim().slice(0, 6000);
-      const ok = t.length >= 2;
-      if (ok) abrirSigner(t);
-      window.parent.postMessage({ tipo: 'pamosii-signer-recebido', id: ev.data.id, ok }, ev.origin);
+      if (ev.source !== window.parent || ev.origin === 'null' || !ev.data) return;
+      if (ev.data.tipo === 'pamosii-sinalizar') {
+        const ok = window.sgUsarTextoExterno(ev.data.texto, 'painel');
+        window.parent.postMessage({ tipo: 'pamosii-signer-recebido', id: ev.data.id, ok }, ev.origin);
+      } else if (ev.data.tipo === 'pamosii-ao-vivo') {
+        if (window.AO_VIVO && AO_VIVO.ligado()) pararAoVivo();
+        else abrirAoVivo();
+      }
     });
     window.parent.postMessage({ tipo: 'pamosii-signer-pronto' }, '*');
   }

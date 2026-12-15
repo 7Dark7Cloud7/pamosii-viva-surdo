@@ -1,11 +1,12 @@
-/* Viva Surdo — service worker (funcionar sem rede)
+/* Viva Surdo — service worker (funcionar sem rede + poupança de megas)
 
    Guarda neste aparelho: a página, o estilo, o glossário e o rig das mãos.
-   Não guarda: o vídeo que a pessoa abre (fica no aparelho dela e não sai de lá).
-   Ao publicar, o `?v=` do index.html e o VERSAO abaixo mudam juntos. */
+   O motor 3D e o modelo GLB (modelo-3d-v2) são guardados sob demanda quando
+   usados e mantêm-se entre actualizações para não gastar megas repetidos. */
 
-const VERSAO = 'vs141';
+const VERSAO = 'vs143';
 const CASULO = 'casulo-' + VERSAO;
+const CACHE_MODELO = 'modelo-3d-v3';
 
 const FICHEIROS = [
   './',
@@ -16,11 +17,8 @@ const FICHEIROS = [
   './lga.js?v=' + VERSAO,
   './lga-3d.js?v=' + VERSAO,
   './maos.js?v=' + VERSAO,
-  './vendor/three.min.js?v=' + VERSAO,
-  './vendor/GLTFLoader.js?v=' + VERSAO,
-  './avatar.js?v=' + VERSAO,
-  './sinal3d.js?v=' + VERSAO,
   './aoVivo.js?v=' + VERSAO,
+  './cursos.js?v=' + VERSAO,
   './video.js?v=' + VERSAO,
   './app.js?v=' + VERSAO,
   './manifest.webmanifest',
@@ -48,7 +46,7 @@ self.addEventListener('install', ev => {
 self.addEventListener('activate', ev => {
   ev.waitUntil((async () => {
     for (const nome of await caches.keys()) {
-      if (nome !== CASULO) await caches.delete(nome);
+      if (nome !== CASULO && nome !== CACHE_MODELO) await caches.delete(nome);
     }
     await self.clients.claim();
   })());
@@ -59,17 +57,15 @@ self.addEventListener('fetch', ev => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
 
-  /* navegação: rede primeiro, casulo se não houver rede */
   if (req.mode === 'navigate') {
     ev.respondWith((async () => {
       try {
         const res = await fetch(req);
-        /* guardar é um extra: se o cache recusar, a página segue na mesma */
         try {
           const c = await caches.open(CASULO);
           await c.put('./index.html', res.clone());
           await c.put('./', res.clone());
-        } catch (e) { /* sem cache, mas com rede */ }
+        } catch (e) { /* ok */ }
         return res;
       } catch (e) {
         const c = await caches.open(CASULO);
@@ -79,17 +75,28 @@ self.addEventListener('fetch', ev => {
     return;
   }
 
-  /* ficheiros do site: chave exacta (com o ?v=), senão rede */
   if (url.origin === self.location.origin) {
+    if (/\.glb$/i.test(url.pathname)) {
+      ev.respondWith((async () => {
+        const cm = await caches.open(CACHE_MODELO);
+        const guardado = await cm.match(url.pathname);
+        if (guardado) return guardado;
+        const res = await fetch(req);
+        if (res && res.ok) {
+          try { await cm.put(url.pathname, res.clone()); } catch (e) { /* cache cheio */ }
+        }
+        return res;
+      })());
+      return;
+    }
+
     ev.respondWith((async () => {
       const c = await caches.open(CASULO);
       const guardado = await c.match(req);
       if (guardado) return guardado;
       try {
         const res = await fetch(req);
-        /* o modelo 3D (13 MB) fica de fora do cache; e falhar a escrita nunca
-           pode estragar uma resposta que veio bem da rede */
-        if (res && res.ok && !/\.glb$/i.test(url.pathname)) {
+        if (res && res.ok) {
           try { await c.put(req, res.clone()); } catch (e) { /* cache cheio */ }
         }
         return res;

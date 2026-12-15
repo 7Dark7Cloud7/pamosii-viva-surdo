@@ -18,8 +18,9 @@
     { "src": "assets/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
   "shortcuts": [
-    { "name": "Sinalizar", "short_name": "Sinalizar", "url": "./#/", "description": "Cola um texto ou legendas e vê a glosa em sinais." },
-    { "name": "Vídeos e Filmes", "short_name": "Vídeos", "url": "./#/video", "description": "Vê filmes com legendas ou áudio e a sinalizadora em overlay." },
-    { "name": "Dicionário", "short_name": "Dicionário", "url": "./#/dicionario", "description": "Procurar uma palavra e ver a forma da mão que a representa." }
+    { "name": "Início", "short_name": "Início", "url": "./#/", "description": "Aprende, traduz texto e fala ao vivo." },
+    { "name": "Cursos", "short_name": "Cursos", "url": "./#/cursos", "description": "Aulas de LGA, Excel, Canva, Finanças e pregações." },
+    { "name": "Vídeos e Filmes", "short_name": "Vídeos", "url": "./#/video", "description": "Vê filmes, YouTube ou áudios com sinalizador em overlay." },
+    { "name": "Dicionário", "short_name": "Dicionário", "url": "./#/dicionario", "description": "Procurar uma palavra e ver o sinal." }
   ]
 }

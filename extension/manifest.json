@@ -1,16 +1,22 @@
 {
   "manifest_version": 3,
-  "name": "Agatha Signer — Língua Gestual Angolana",
-  "version": "0.2.0",
-  "description": "Aponta para qualquer texto de uma página e vê a sequência de sinais de Língua Gestual Angolana (glosa de estudo a partir do glossário do Pamosii, ainda «A validar» pela comunidade surda angolana).",
-  "homepage_url": "https://vivasurdo.vercel.app/",
+  "name": "Agatha Signer — Viva Surdo (LGA)",
+  "version": "0.4.0",
+  "description": "Overlay flutuante estilo VLibras do Viva Surdo: clica em textos, traduz vídeos (YouTube, Netflix, HTML5) ou WhatsApp Web para Língua Gestual Angolana (glosa de estudo, por validar).",
+  "homepage_url": "https://viva-surdo.vercel.app/",
   "minimum_chrome_version": "111",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "agatha-signer@vivasurdo.ao",
+      "strict_min_version": "109.0"
+    }
+  },
   "icons": {
     "192": "icon-192.png",
     "512": "icon-512.png"
   },
   "action": {
-    "default_title": "Agatha Signer — ligar/desligar o painel",
+    "default_title": "Agatha Signer — ligar/desligar o overlay",
     "default_icon": { "192": "icon-192.png" }
   },
   "background": {
@@ -19,7 +25,10 @@
   "content_scripts": [
     {
       "matches": ["http://*/*", "https://*/*"],
-      "exclude_matches": ["https://vivasurdo.vercel.app/*"],
+      "exclude_matches": [
+        "https://viva-surdo.vercel.app/*",
+        "https://vivasurdo.vercel.app/*"
+      ],
       "js": ["content.js"],
       "css": ["signer.css"],
       "run_at": "document_idle",

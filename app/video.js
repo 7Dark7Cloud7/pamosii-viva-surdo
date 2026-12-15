@@ -1,62 +1,53 @@
 /* ============================================================================
-   VIDEO — Leitor de vídeos e filmes com janela overlay da sinalizadora 3D.
+   VIDEO — Leitor de vídeos, filmes, YouTube, captura ao vivo e áudios
+           com janela overlay da sinalizadora 3D + exportação de vídeo/áudio.
    ----------------------------------------------------------------------------
-   Tudo corre localmente no aparelho do utilizador:
-     1. Abre qualquer vídeo (.mp4, .m4v, .mov, .webm, .ogv, .mkv, .avi) e
-        legendas (.srt, .vtt, .ass, .ssa), juntos, numa pasta ou por arrasto.
+     1. Abre qualquer vídeo (.mp4, .m4v, .mov, .webm, .ogv, .mkv, .avi),
+        áudio (WhatsApp .ogg/.opus/.mp3/.wav/.m4a) e legendas (.srt/.vtt/.ass).
      2. Extrai legendas embutidas dentro de MP4/MOV (faixas ISO-BMFF tx3g) e
-        trilhas HTML5 textTracks sem enviar o ficheiro para lado nenhum.
-     3. Mostra a sinalizadora 3D (AVATAR) numa janela overlay arrastável por
-        cima do vídeo (ou lado a lado), com cantos rápidos, tamanhos P/M/G,
-        opacidade, ajuste de sincronia (±0,5 s), velocidade e ecrã inteiro real.
-     4. Permite testar com 1 clique através de uma cena de cinema de exemplo
-        gerada localmente, ou usar o microfone (AO_VIVO) por cima de filmes
-        sem legendas, com exportação de .txt (glosas) e .srt (legendas).
+        trilhas HTML5 textTracks localmente no aparelho.
+     3. Carrega links do YouTube: busca a transcrição online em /api/youtube e
+        sincroniza a sinalizadora 3D com o player embutido.
+     4. Captura qualquer vídeo ao vivo no ecrã (getDisplayMedia) e faz scan de
+        legendas visíveis na imagem (TextDetector nativo ou /api/ocr).
+     5. Extrai a banda sonora de um vídeo para .wav (100% local) e grava o
+        vídeo com a animação do boneco 3D aplicada directamente em .webm.
    ============================================================================ */
 (function (global) {
   'use strict';
 
   const VIDEO_EXT = ['mp4', 'm4v', 'mov', 'webm', 'ogv', 'ogg', 'mkv', 'avi'];
+  const AUDIO_EXT = ['mp3', 'wav', 'ogg', 'opus', 'm4a', 'aac', 'flac'];
   const SUB_EXT = ['srt', 'vtt', 'ass', 'ssa'];
   const MAX_FALAS = 1200;
+  const MAX_AUDIO_MIN = 15;
 
-  const DEMO_CENAS = [
-    {
-      ini: 0.4, fim: 4.4,
-      texto: 'Bom dia! Onde fica a escola?',
-      corA: '#12386E', corB: '#1F5FA8', cena: 'Manhã na cidade · Luanda'
-    },
-    {
-      ini: 4.6, fim: 8.6,
-      texto: 'A minha mãe trabalha no hospital.',
-      corA: '#134957', corB: '#1B7B7E', cena: 'Caminho de casa · Família'
-    },
-    {
-      ini: 8.8, fim: 13.0,
-      texto: 'Amanhã eu vou estudar com a minha família.',
-      corA: '#1F3A70', corB: '#3863B8', cena: 'Plano para amanhã'
-    },
-    {
-      ini: 13.2, fim: 17.2,
-      texto: 'Eu quero água e pão, por favor.',
-      corA: '#4A2B5E', corB: '#7B4696', cena: 'Mesa do almoço'
-    },
-    {
-      ini: 17.4, fim: 21.4,
-      texto: 'A casa é grande e bonita.',
-      corA: '#15473E', corB: '#1F7A68', cena: 'Chegada a casa'
-    },
-    {
-      ini: 21.6, fim: 25.8,
-      texto: 'Muito bem, obrigado! Até amanhã.',
-      corA: '#102C5C', corB: '#1C4F9C', cena: 'Despedida'
-    },
+  const DEMO_BASICO = [
+    { ini: 0.4, fim: 4.4, texto: 'Bom dia! Onde fica a escola?', corA: '#12386E', corB: '#1F5FA8', cena: 'Manhã na cidade · Luanda' },
+    { ini: 4.6, fim: 8.6, texto: 'A minha mãe trabalha no hospital.', corA: '#134957', corB: '#1B7B7E', cena: 'Caminho de casa · Família' },
+    { ini: 8.8, fim: 13.0, texto: 'Amanhã eu vou estudar com a minha família.', corA: '#1F3A70', corB: '#3863B8', cena: 'Plano para amanhã' },
+    { ini: 13.2, fim: 17.2, texto: 'Eu quero água e pão, por favor.', corA: '#4A2B5E', corB: '#7B4696', cena: 'Mesa do almoço' },
+    { ini: 17.4, fim: 21.4, texto: 'A casa é grande e bonita.', corA: '#15473E', corB: '#1F7A68', cena: 'Chegada a casa' },
+    { ini: 21.6, fim: 25.8, texto: 'Muito bem, obrigado! Até amanhã.', corA: '#102C5C', corB: '#1C4F9C', cena: 'Despedida' },
   ];
-  const DEMO_DURACAO = 26.2;
+  const DEMO_BILLY = [
+    { ini: 0.4, fim: 5.0, texto: 'Hoje Deus chama cada pessoa com amor e verdade.', corA: '#1C2541', corB: '#3A506B', cena: 'Billy Graham · Mensagem de Fé' },
+    { ini: 5.2, fim: 9.8, texto: 'Muitas famílias sentem tristeza e medo no coração.', corA: '#243B55', corB: '#141E30', cena: 'Billy Graham · A Caminhada' },
+    { ini: 10.0, fim: 14.8, texto: 'Mas Jesus traz paz, esperança e luz para a nossa casa.', corA: '#1A365D', corB: '#2B6CB0', cena: 'Billy Graham · Esperança' },
+    { ini: 15.0, fim: 19.8, texto: 'Não estás sozinho: Deus vê e ajuda o teu caminho.', corA: '#234E52', corB: '#2C7A7B', cena: 'Billy Graham · Confiança' },
+    { ini: 20.0, fim: 24.8, texto: 'Aprende a amar o amigo, o pai, a mãe e o irmão.', corA: '#2D3748', corB: '#4A5568', cena: 'Billy Graham · Amor ao Próximo' },
+    { ini: 25.0, fim: 29.8, texto: 'Hoje é o dia certo para escolher o bem e a fé.', corA: '#1E3A8A', corB: '#3B82F6', cena: 'Billy Graham · Decisão' },
+    { ini: 30.0, fim: 34.4, texto: 'Caminha com alegria, verdade e coração aberto.', corA: '#134E4A', corB: '#0F766E', cena: 'Billy Graham · Vida Nova' },
+    { ini: 34.6, fim: 38.0, texto: 'Muito obrigado! Deus abençoe a tua família.', corA: '#172554', corB: '#1D4ED8', cena: 'Billy Graham · Bênção Final' },
+  ];
+  let DEMO_CENAS = DEMO_BASICO;
+  let DEMO_DURACAO = 26.2;
+  let DEMO_TIPO = 'basico';
 
   const ST = {
     ativo: false,
     video: null,
+    audioFich: null,
     legenda: null,
     videoNome: '',
     legendaNome: '',
@@ -67,13 +58,12 @@
     offset: 0,
     velOv: 1,
     oculto: false,
-    pos: 'br',      /* br | bl | tr | tl | lado */
-    tam: 'm',       /* p | m | g */
-    opac: 94,       /* 60..100 */
+    pos: 'br',
+    tam: 'm',
+    opac: 94,
     mostrarCC: true,
     dragX: null,
     dragY: null,
-    /* reprodução da fala activa no avatar */
     beats: [],
     passos: [],
     poses: null,
@@ -81,18 +71,28 @@
     total: 0,
     cueSig: '',
     svgBeats: [],
-    svgIdx: 0,
-    svgT: 0,
     raf: 0,
     lastTs: 0,
-    /* modo demo (canvas local sem ficheiro externo) */
     demo: false,
     demoPlay: false,
     demoT: 0,
     demoVel: 1,
-    /* modo microfone sobre filme sem legendas */
+    ytId: '',
+    ytTempo: 0,
+    ytTocando: false,
+    ecraStream: null,
+    scanAtivo: false,
+    scanTimer: 0,
+    scanUltTexto: '',
+    scanHash: 0,
+    scanBusy: false,
+    gravando: false,
+    gravRec: null,
+    gravChunks: [],
+    gravCanvas: null,
+    gravTimer: 0,
+    gravIni: 0,
     micAtivo: false,
-    /* limpeza de listeners */
     limparTrack: null,
     statusMsg: '',
     statusErro: false,
@@ -129,9 +129,7 @@
 
   function fmtTempo(s) {
     const t = Math.max(0, Number(s) || 0);
-    const m = Math.floor(t / 60);
-    const seg = Math.floor(t % 60);
-    return m + ':' + String(seg).padStart(2, '0');
+    return Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
   }
 
   function fmtSrt(s) {
@@ -161,12 +159,12 @@
   }
 
   function baixar(nome, conteudo, tipo) {
-    const url = URL.createObjectURL(new Blob([conteudo], { type: tipo }));
+    const url = URL.createObjectURL(conteudo instanceof Blob ? conteudo : new Blob([conteudo], { type: tipo }));
     const a = document.createElement('a');
     a.href = url;
     a.download = nome;
     a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    setTimeout(() => URL.revokeObjectURL(url), 2500);
   }
 
   /* ---------------- Parser de legendas (.srt, .vtt, .ass, .ssa) ---------------- */
@@ -179,11 +177,7 @@
   }
 
   function limparLinha(linha) {
-    return String(linha || '')
-      .replace(/<[^>]*>/g, '')
-      .replace(/\{[^}]*\}/g, '')
-      .replace(/^\s*[-•]\s?/, '')
-      .trim();
+    return String(linha || '').replace(/<[^>]*>/g, '').replace(/\{[^}]*\}/g, '').replace(/^\s*[-•]\s?/, '').trim();
   }
 
   function parseAss(texto) {
@@ -195,10 +189,7 @@
       if (!t) return;
       if (t.charAt(0) === '[') { emEventos = /^\[events\]/i.test(t); return; }
       if (!emEventos) return;
-      if (/^format\s*:/i.test(t)) {
-        formato = t.slice(t.indexOf(':') + 1).split(',').map(x => x.trim());
-        return;
-      }
+      if (/^format\s*:/i.test(t)) { formato = t.slice(t.indexOf(':') + 1).split(',').map(x => x.trim()); return; }
       const m = t.match(/^dialogue\s*:\s*(.+)$/i);
       if (!m) return;
       const campos = m[1].split(',');
@@ -206,21 +197,17 @@
       const iFim = formato.findIndex(x => /^end$/i.test(x));
       const iTxt = formato.findIndex(x => /^text$/i.test(x));
       if (iIni < 0 || iFim < 0 || iTxt < 0 || campos.length <= Math.max(iIni, iFim, iTxt)) return;
-      const ini = parseHora(campos[iIni]);
-      const fim = parseHora(campos[iFim]);
+      const ini = parseHora(campos[iIni]), fim = parseHora(campos[iFim]);
       if (ini == null || fim == null) return;
       const corpo = limparLinha(campos.slice(iTxt).join(',').replace(/\\[Nnh]/g, ' '));
-      if (!corpo) return;
-      cues.push({ ini, fim: Math.max(fim, ini + 0.3), texto: corpo });
+      if (corpo) cues.push({ ini, fim: Math.max(fim, ini + 0.3), texto: corpo });
     });
     return cues.sort((a, b) => a.ini - b.ini);
   }
 
   function parseLegendas(bruto) {
     const texto = String(bruto || '').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
-    if (/^\s*\[(script info|events)\]/im.test(texto) || /^\s*dialogue\s*:/im.test(texto)) {
-      return parseAss(texto);
-    }
+    if (/^\s*\[(script info|events)\]/im.test(texto) || /^\s*dialogue\s*:/im.test(texto)) return parseAss(texto);
     const cues = [];
     texto.split(/\n{2,}/).forEach((bloco) => {
       const linhas = bloco.split('\n').map(l => l.trim()).filter(Boolean);
@@ -228,12 +215,10 @@
       const i = linhas.findIndex(l => l.includes('-->'));
       if (i < 0) return;
       const partes = linhas[i].split('-->');
-      const ini = parseHora(partes[0]);
-      const fim = parseHora(partes[1]);
+      const ini = parseHora(partes[0]), fim = parseHora(partes[1]);
       if (ini == null || fim == null) return;
       const corpo = linhas.slice(i + 1).map(limparLinha).filter(Boolean).join(' ');
-      if (!corpo) return;
-      cues.push({ ini, fim: Math.max(fim, ini + 0.3), texto: corpo });
+      if (corpo) cues.push({ ini, fim: Math.max(fim, ini + 0.3), texto: corpo });
     });
     return cues.sort((a, b) => a.ini - b.ini);
   }
@@ -245,7 +230,7 @@
     try { return new TextDecoder('windows-1252').decode(bytes); } catch (e) { return utf8; }
   }
 
-  /* ---------------- Leitor de legendas embutidas MP4/MOV (ISO-BMFF tx3g) ---------------- */
+  /* ---------------- Leitor ISO-BMFF (legendas dentro de MP4/MOV) ---------------- */
   async function lerCabecaBox(f, pos) {
     if (pos + 8 > f.size) return null;
     const dv = new DataView(await f.slice(pos, Math.min(pos + 16, f.size)).arrayBuffer());
@@ -446,7 +431,7 @@
     return { tipo: 'mp4', pistas };
   }
 
-  /* ---------------- Emparelhamento filme + legenda ---------------- */
+  /* ---------------- Emparelhamento ---------------- */
   const baseNome = (nome) => String(nome || '').replace(/\.[^.]+$/, '').toLowerCase()
     .replace(/[._+\-\[\]()]+/g, ' ')
     .replace(/\b(pt|ptbr|por|portugues|português|en|eng|english|es|spa|spanish|fr|fre|french|de|ger|german|it|ita|forced|sdh|cc|hoh|full|legendas?|legenda|subs?|subtitles?|caption|captions|dublado|dual|480p|720p|1080p|2160p|4k|x264|x265|h264|h265|webrip|webdl|bluray|brrip|hdrip|dvdrip|aac|ac3)\b/g, ' ')
@@ -460,8 +445,8 @@
     return '';
   };
 
-  function pontuarLegenda(sub, video) {
-    const bs = baseNome(sub.name), bv = video ? baseNome(video.name) : '';
+  function pontuarLegenda(sub, midia) {
+    const bs = baseNome(sub.name), bv = midia ? baseNome(midia.name) : '';
     let p = 0;
     if (bv && bs && bs === bv) p += 100;
     else if (bv && bs && (bs.includes(bv) || bv.includes(bs))) p += 40;
@@ -472,21 +457,25 @@
     return p;
   }
 
-  /* ---------------- Motor de animação do overlay 3D ---------------- */
+  /* ---------------- Sincronização com Overlay 3D ---------------- */
   function tempoAtual() {
     if (ST.demo) return ST.demoT;
+    if (ST.ytId) return ST.ytTempo;
+    if (ST.audioFich) {
+      const a = $('#vid-audio-player');
+      return a ? (Number(a.currentTime) || 0) : 0;
+    }
     const v = $('#vid-player');
     return v ? (Number(v.currentTime) || 0) : 0;
   }
 
-  function duracaoAtual() {
-    if (ST.demo) return DEMO_DURACAO;
-    const v = $('#vid-player');
-    return v && Number.isFinite(v.duration) ? v.duration : 0;
-  }
-
   function estaTocando() {
     if (ST.demo) return ST.demoPlay;
+    if (ST.ytId) return ST.ytTocando;
+    if (ST.audioFich) {
+      const a = $('#vid-audio-player');
+      return !!(a && !a.paused && !a.ended);
+    }
     const v = $('#vid-player');
     return !!(v && !v.paused && !v.ended);
   }
@@ -515,8 +504,6 @@
     const fator = Math.min(1.45, Math.max(0.32, (janelaMs * 0.92) / somaBase));
     ST.beats = beats.map(x => Object.assign({}, x, { dur: Math.max(110, Math.round((x.dur || 600) * fator)) }));
     ST.svgBeats = ST.beats;
-    ST.svgIdx = 0;
-    ST.svgT = 0;
 
     if (global.AVATAR && global.AVATAR.pronto && global.SINAL3D && ST.beats.length) {
       ST.passos = global.SINAL3D.sequencia(ST.beats);
@@ -538,15 +525,15 @@
     const f = global.formaMisturar && global.FORMAS_MAO
       ? global.formaMisturar(global.FORMAS_MAO.curva, global.FORMAS_MAO.abre, 0.45)
       : 'abre';
-    const d = { forma: f, pos: [-1.04, 0.96, 0.30], rot: [6, 180, 186] };
-    const e = { forma: f, pos: [1.04, 0.96, 0.30], rot: [0, -180, -186] };
-    return { dir: d, esq: e };
+    return {
+      dir: { forma: f, pos: [-1.04, 0.96, 0.30], rot: [6, 180, 186] },
+      esq: { forma: f, pos: [1.04, 0.96, 0.30], rot: [0, -180, -186] },
+    };
   }
 
   function desenharFallbackSvg(beatIdx) {
     const palco = $('#vid-ov-palco');
-    if (!palco || (global.AVATAR && global.AVATAR.pronto)) return;
-    if (!global.maoCena) return;
+    if (!palco || (global.AVATAR && global.AVATAR.pronto) || !global.maoCena) return;
     const b = ST.svgBeats[beatIdx];
     if (!b || !b.rotulo) {
       palco.innerHTML = global.maoCena(repousoCena(), 'Sinalizador em repouso');
@@ -555,8 +542,13 @@
     const a = { forma: b.forma, pos: b.pos0, rot: b.rot0 };
     const e = { forma: b.forma, pos: [-b.pos0[0], b.pos0[1], b.pos0[2]], rot: [b.rot0[0], -b.rot0[1], -b.rot0[2]] };
     const rep = repousoCena();
-    const cena = b.duas ? { dir: a, esq: e } : { dir: a, esq: rep.esq };
-    palco.innerHTML = global.maoCena(cena, 'Sinal ' + b.rotulo);
+    palco.innerHTML = global.maoCena(b.duas ? { dir: a, esq: e } : { dir: a, esq: rep.esq }, 'Sinal ' + b.rotulo);
+  }
+
+  function marcarChipAtivo(beatIdx) {
+    const box = $('#vid-cc-chips');
+    if (!box) return;
+    $$('.vid-cc-chip', box).forEach((el) => el.classList.toggle('on', Number(el.dataset.beat) === beatIdx));
   }
 
   function desenharFrameOverlay(cue, seg) {
@@ -574,8 +566,7 @@
         acc += ST.passos[i].dur;
       }
       global.AVATAR.mostrar(ST.poses, t);
-      const beatIdx = ST.passos[idx].beat;
-      marcarChipAtivo(beatIdx);
+      marcarChipAtivo(ST.passos[idx].beat);
     } else if (ST.svgBeats.length) {
       let acc = 0, beatIdx = ST.svgBeats.length - 1;
       for (let i = 0; i < ST.svgBeats.length; i++) {
@@ -585,14 +576,6 @@
       desenharFallbackSvg(beatIdx);
       marcarChipAtivo(beatIdx);
     }
-  }
-
-  function marcarChipAtivo(beatIdx) {
-    const box = $('#vid-cc-chips');
-    if (!box) return;
-    $$('.vid-cc-chip', box).forEach((el) => {
-      el.classList.toggle('on', Number(el.dataset.beat) === beatIdx);
-    });
   }
 
   function pintarOverlayUI(beatAtivo) {
@@ -612,9 +595,7 @@
         if (b.tipo === 'letra') {
           if (label === ultimoGrupo) return;
           ultimoGrupo = label;
-        } else {
-          ultimoGrupo = '';
-        }
+        } else ultimoGrupo = '';
         chips.push('<span class="vid-cc-chip' + (b.tipo === 'letra' ? ' letra' : '') + (i === beatAtivo ? ' on' : '') +
           '" data-beat="' + i + '">' + esc(label.toUpperCase()) + '</span>');
       });
@@ -626,7 +607,7 @@
     }
   }
 
-  /* ---------------- Cena de demonstração embutida (Canvas) ---------------- */
+  /* ---------------- Demo Canvas ---------------- */
   function desenharCanvasDemo(seg) {
     const c = $('#vid-demo-canvas');
     if (!c) return;
@@ -640,15 +621,13 @@
     ctx.fillStyle = grd;
     ctx.fillRect(0, 0, w, h);
 
-    /* ondas suaves de filme animado */
     ctx.save();
     for (let i = 0; i < 3; i++) {
       ctx.beginPath();
       const baseY = h * (0.58 + i * 0.11);
       ctx.moveTo(0, h);
       for (let x = 0; x <= w; x += 24) {
-        const y = baseY + Math.sin(x * 0.008 + seg * (1.2 + i * 0.4) + i) * 18;
-        ctx.lineTo(x, y);
+        ctx.lineTo(x, baseY + Math.sin(x * 0.008 + seg * (1.2 + i * 0.4) + i) * 18);
       }
       ctx.lineTo(w, h);
       ctx.closePath();
@@ -657,19 +636,17 @@
     }
     ctx.restore();
 
-    /* selo discreto da cena no topo esquerdo */
-    ctx.fillStyle = 'rgba(7,17,35,0.55)';
-    ctx.fillRect(24, 22, 340, 34);
+    ctx.fillStyle = 'rgba(7,17,35,0.58)';
+    ctx.fillRect(24, 22, 360, 34);
     ctx.fillStyle = '#E8F0FB';
     ctx.font = '700 15px system-ui, sans-serif';
     ctx.fillText('DEMO VIVA SURDO · ' + cena.cena.toUpperCase(), 38, 44);
 
-    /* barra de progresso da cena no topo */
     const pct = Math.max(0, Math.min(1, seg / DEMO_DURACAO));
     ctx.fillStyle = 'rgba(255,255,255,0.22)';
-    ctx.fillRect(24, 64, 340, 4);
+    ctx.fillRect(24, 64, 360, 4);
     ctx.fillStyle = '#4FC7FF';
-    ctx.fillRect(24, 64, 340 * pct, 4);
+    ctx.fillRect(24, 64, 360 * pct, 4);
 
     const prog = $('#vid-demo-prog');
     if (prog) prog.value = String(Math.round(pct * 1000));
@@ -677,6 +654,447 @@
     if (tempo) tempo.textContent = fmtTempo(seg) + ' / ' + fmtTempo(DEMO_DURACAO);
   }
 
+  /* ---------------- Extracção de Áudio (.wav) ---------------- */
+  function gerarWav(buffer) {
+    const ch = buffer.numberOfChannels, sr = buffer.sampleRate, n = buffer.length;
+    const bytes = 44 + n * ch * 2;
+    const ab = new ArrayBuffer(bytes);
+    const v = new DataView(ab);
+    const txt = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+    txt(0, 'RIFF'); v.setUint32(4, bytes - 8, true); txt(8, 'WAVE'); txt(12, 'fmt ');
+    v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, ch, true);
+    v.setUint32(24, sr, true); v.setUint32(28, sr * ch * 2, true);
+    v.setUint16(32, ch * 2, true); v.setUint16(34, 16, true);
+    txt(36, 'data'); v.setUint32(40, n * ch * 2, true);
+    const canais = [];
+    for (let c = 0; c < ch; c++) canais.push(buffer.getChannelData(c));
+    let o = 44;
+    for (let i = 0; i < n; i++) {
+      for (let c = 0; c < ch; c++) {
+        const s = Math.max(-1, Math.min(1, canais[c][i]));
+        v.setInt16(o, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
+        o += 2;
+      }
+    }
+    return new Blob([ab], { type: 'audio/wav' });
+  }
+
+  async function extrairAudioWav() {
+    if (!ST.video) { setStatus('Abre primeiro um ficheiro de vídeo para extrair o áudio.', true); return; }
+    const bt = $('#vid-extrair-audio');
+    if (bt) { bt.disabled = true; bt.textContent = 'A extrair…'; }
+    setStatus('A descodificar o áudio do vídeo localmente…');
+    try {
+      const AC = global.AudioContext || global.webkitAudioContext;
+      if (!AC) throw new Error('sem AudioContext');
+      const ctx = new AC();
+      let buffer;
+      try {
+        buffer = await ctx.decodeAudioData(await ST.video.arrayBuffer());
+      } finally {
+        try { ctx.close(); } catch (e) { /* ok */ }
+      }
+      if (buffer.duration > MAX_AUDIO_MIN * 60) {
+        setStatus('O som dura ' + Math.round(buffer.duration / 60) + ' min (o limite local é ' + MAX_AUDIO_MIN + ' min).', true);
+        return;
+      }
+      const wav = gerarWav(buffer);
+      baixar((baseNome(ST.video.name) || 'video') + '-audio.wav', wav, 'audio/wav');
+      setStatus('Áudio extraído (' + fmtTempo(buffer.duration) + ' · ' + fmtTamanho(wav.size) + '). Guardado no teu aparelho.');
+    } catch (e) {
+      setStatus('Não foi possível descodificar a faixa de áudio deste vídeo no browser.', true);
+    } finally {
+      if (bt) { bt.disabled = !ST.video; bt.textContent = 'Extrair áudio (.wav)'; }
+    }
+  }
+
+  /* ---------------- Gravação do Vídeo com Boneco 3D (.webm) ---------------- */
+  function desenharComposicao() {
+    const comp = ST.gravCanvas;
+    if (!comp) return;
+    const ctx = comp.getContext('2d');
+    if (!ctx) return;
+    const cw = comp.width, ch = comp.height;
+    ctx.fillStyle = '#060D1C';
+    ctx.fillRect(0, 0, cw, ch);
+
+    const src = ST.demo ? $('#vid-demo-canvas') : $('#vid-player');
+    const lado = ST.pos === 'lado';
+    const vw = lado ? Math.round(cw * 0.68) : cw;
+
+    if (src) {
+      const sw = src.videoWidth || src.width || vw;
+      const sh = src.videoHeight || src.height || ch;
+      if (sw > 0 && sh > 0) {
+        const escFit = Math.min(vw / sw, ch / sh);
+        const dw = sw * escFit, dh = sh * escFit;
+        ctx.drawImage(src, (vw - dw) / 2, (ch - dh) / 2, dw, dh);
+      }
+    }
+
+    /* janela do boneco 3D */
+    const escTam = ST.tam === 'p' ? 0.20 : ST.tam === 'g' ? 0.34 : 0.26;
+    const ow = lado ? (cw - vw) : Math.round(cw * escTam);
+    const oh = lado ? ch : Math.round(ow * 0.85);
+    let ox = cw - ow - 16, oy = ch - oh - 48;
+    if (lado) { ox = vw; oy = 0; }
+    else if (ST.pos === 'bl') { ox = 16; oy = ch - oh - 48; }
+    else if (ST.pos === 'tr') { ox = cw - ow - 16; oy = 16; }
+    else if (ST.pos === 'tl') { ox = 16; oy = 16; }
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(9, 20, 42, ' + (ST.opac / 100).toFixed(2) + ')';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.32)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(ox, oy, ow, oh, lado ? 0 : 14);
+    else ctx.rect(ox, oy, ow, oh);
+    ctx.fill();
+    ctx.stroke();
+    ctx.clip();
+
+    const cabH = 26;
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.10)';
+    ctx.fillRect(ox, oy, ow, cabH);
+    ctx.fillStyle = '#E8F0FB';
+    ctx.font = '700 12px system-ui, sans-serif';
+    const pal = $('#vid-ov-palavra') ? $('#vid-ov-palavra').textContent : 'Agatha · LGA';
+    ctx.fillText('Agatha · ' + pal, ox + 10, oy + 17);
+
+    if (global.AVATAR && global.AVATAR.pronto && global.AVATAR.canvas) {
+      global.AVATAR.renderizarAgora();
+      const avC = global.AVATAR.canvas;
+      if (avC.width > 0 && avC.height > 0) {
+        ctx.drawImage(avC, ox, oy + cabH, ow, oh - cabH);
+      }
+    }
+    ctx.restore();
+
+    /* legenda CC */
+    const cue = ST.atual >= 0 ? ST.cues[ST.atual] : null;
+    if (ST.mostrarCC && cue) {
+      const bx = Math.round(vw * 0.06), bw = Math.round(vw * 0.88), bh = 42, by = ch - bh - 12;
+      ctx.fillStyle = 'rgba(6, 13, 28, 0.84)';
+      ctx.fillRect(bx, by, bw, bh);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = '700 16px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(cue.texto.slice(0, 72), bx + bw / 2, by + 27);
+      ctx.textAlign = 'left';
+    }
+  }
+
+  function pararGravacaoVideo() {
+    if (!ST.gravando) return;
+    ST.gravando = false;
+    clearInterval(ST.gravTimer);
+    ST.gravTimer = 0;
+    const bt = $('#vid-gravar-boneco');
+    if (bt) {
+      bt.classList.remove('gravando');
+      bt.textContent = 'Gravar vídeo com boneco (.webm)';
+    }
+    if (ST.gravRec && ST.gravRec.state !== 'inactive') {
+      try { ST.gravRec.stop(); } catch (e) { /* ok */ }
+    }
+  }
+
+  function iniciarGravacaoVideo() {
+    if (ST.gravando) { pararGravacaoVideo(); return; }
+    if (!global.MediaRecorder || (!ST.video && !ST.demo && !ST.ecraStream)) {
+      setStatus('Abre um vídeo local, captura de ecrã ou o filme de exemplo para gravar com o boneco.', true);
+      return;
+    }
+    const c = document.createElement('canvas');
+    c.width = 1280;
+    c.height = 720;
+    ST.gravCanvas = c;
+
+    const stream = c.captureStream(30);
+    const v = $('#vid-player');
+    if (!ST.demo && v && !v.hidden) {
+      try {
+        const vs = v.captureStream ? v.captureStream() : (v.mozCaptureStream ? v.mozCaptureStream() : null);
+        if (vs) vs.getAudioTracks().forEach(t => stream.addTrack(t));
+      } catch (e) { /* sem áudio capturável */ }
+    }
+
+    const mime = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm']
+      .find(m => MediaRecorder.isTypeSupported(m)) || '';
+    let rec;
+    try {
+      rec = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+    } catch (e) {
+      setStatus('Este browser não suporta gravação WebM.', true);
+      return;
+    }
+    ST.gravChunks = [];
+    ST.gravRec = rec;
+    rec.ondataavailable = (ev) => { if (ev.data && ev.data.size > 0) ST.gravChunks.push(ev.data); };
+    rec.onstop = () => {
+      const blob = new Blob(ST.gravChunks, { type: mime || 'video/webm' });
+      ST.gravChunks = [];
+      ST.gravRec = null;
+      ST.gravCanvas = null;
+      if (blob.size > 0) {
+        baixar('vivasurdo-boneco-' + (baseNome(ST.videoNome) || 'video') + '.webm', blob, 'video/webm');
+        setStatus('Vídeo com boneco 3D guardado (' + fmtTamanho(blob.size) + ').');
+      }
+    };
+
+    ST.gravando = true;
+    ST.gravIni = Date.now();
+    rec.start(250);
+    const bt = $('#vid-gravar-boneco');
+    if (bt) {
+      bt.classList.add('gravando');
+      bt.textContent = '⏹ Parar gravação (0:00)';
+      ST.gravTimer = setInterval(() => {
+        if (!ST.gravando) return;
+        bt.textContent = '⏹ Parar gravação (' + fmtTempo((Date.now() - ST.gravIni) / 1000) + ')';
+      }, 500);
+    }
+    setStatus('A gravar o vídeo com o overlay 3D da Agatha… Clica em «Parar gravação» quando quiseres descarregar.');
+  }
+
+  /* ---------------- YouTube Online + Captura de Ecrã + Scan OCR ---------------- */
+  function cuesDeResumo(resumo) {
+    const frases = String(resumo || '').split(/(?<=[.!?])\s+/).map(s => s.trim()).filter(Boolean);
+    let t = 0.5;
+    return frases.map((texto) => {
+      const dur = Math.max(3.6, Math.min(7.0, texto.split(/\s+/).length * 0.55));
+      const c = { ini: t, fim: t + dur, texto };
+      t += dur + 0.4;
+      return c;
+    });
+  }
+
+  function extrairYtId(raw) {
+    const s = String(raw || '').trim();
+    if (/^[A-Za-z0-9_-]{11}$/.test(s)) return s;
+    const m = s.match(/(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/);
+    return m ? m[1] : '';
+  }
+
+  async function carregarYoutube(urlForcada, tituloForcado, resumoForcado) {
+    const inp = $('#vid-yt-url');
+    const url = urlForcada || (inp ? inp.value.trim() : '');
+    if (!url) { setStatus('Cola um link ou ID do YouTube primeiro.', true); return; }
+    if (inp && urlForcada) inp.value = urlForcada;
+
+    const idLocal = extrairYtId(url);
+    if (!idLocal) {
+      setStatus('Link do YouTube inválido. Cola o endereço completo ou o ID de 11 caracteres.', true);
+      return;
+    }
+
+    limparMidiaInterna();
+    ST.ytId = idLocal;
+    ST.ytTempo = 0;
+    ST.ytTocando = false;
+    ST.videoNome = tituloForcado || ('YouTube · ' + idLocal);
+
+    const drop = $('#vid-dropzone');
+    const palco = $('#vid-cinema-palco');
+    const ytBox = $('#vid-yt-box');
+    const ytFrame = $('#vid-yt-frame');
+    const player = $('#vid-player');
+    const demoBox = $('#vid-demo-box');
+    const audioBox = $('#vid-audio-box');
+    const nome = $('#vid-nome');
+    const limparBtn = $('#vid-limpar');
+
+    if (drop) drop.hidden = true;
+    if (palco) palco.hidden = false;
+    if (player) player.hidden = true;
+    if (demoBox) demoBox.hidden = true;
+    if (audioBox) audioBox.hidden = true;
+    if (ytBox) ytBox.hidden = false;
+    if (limparBtn) limparBtn.hidden = false;
+    if (nome) nome.textContent = ST.videoNome;
+
+    if (ytFrame) {
+      ytFrame.src = 'https://www.youtube.com/embed/' + encodeURIComponent(idLocal) +
+        '?enablejsapi=1&rel=0&playsinline=1&origin=' + encodeURIComponent(location.origin);
+    }
+
+    setStatus('A carregar o vídeo do YouTube e a procurar legendas online…');
+    const bt = $('#vid-yt-btn');
+    if (bt) bt.disabled = true;
+
+    await montarAvatarNoOverlay();
+
+    try {
+      const r = await fetch('api/youtube?v=' + encodeURIComponent(url));
+      const d = await r.json();
+      if (d && d.title && !tituloForcado) {
+        ST.videoNome = d.title;
+        if (nome) nome.textContent = ST.videoNome;
+      }
+      const fallbackResumo = (!d || !d.ok) && resumoForcado ? cuesDeResumo(resumoForcado) : [];
+      ST.legendaNome = (d && d.ok) ? ('YouTube (' + (d.lang || 'pt') + ')') : (fallbackResumo.length ? 'Guia da aula' : '');
+      ST.cues = (d && d.ok && Array.isArray(d.cues)) ? d.cues.slice(0, MAX_FALAS) : fallbackResumo;
+
+      pintarListaFalas();
+      if (d && d.ok && ST.cues.length) {
+        setStatus('Transcrição online carregada (' + ST.cues.length + ' falas · ' + (d.lang || 'pt') + '). Reproduz o vídeo.');
+        irParaFala(0);
+      } else if (fallbackResumo.length) {
+        setStatus('Guia de estudo da aula carregado (' + fallbackResumo.length + ' blocos). Podes também ligar o microfone ou carregar .srt.');
+        irParaFala(0);
+      } else {
+        setStatus(((d && d.motivo) || 'Sem legendas públicas.') + ' Podes ligar «Ouvir áudio pelo microfone» ou carregar um .srt.', true);
+        prepararCueNoOverlay(null);
+      }
+    } catch (e) {
+      const fallbackResumo = resumoForcado ? cuesDeResumo(resumoForcado) : [];
+      ST.cues = fallbackResumo;
+      pintarListaFalas();
+      if (fallbackResumo.length) {
+        setStatus('Vídeo pronto com guia de estudo (' + fallbackResumo.length + ' blocos).');
+        irParaFala(0);
+      } else {
+        setStatus('Vídeo do YouTube pronto. Usa «Ouvir áudio pelo microfone» ou adiciona um .srt para sinalizar.', true);
+        prepararCueNoOverlay(null);
+      }
+    } finally {
+      if (bt) bt.disabled = false;
+    }
+    iniciarLoop();
+  }
+
+  function onYoutubeMessage(ev) {
+    if (!ST.ativo || !ST.ytId) return;
+    if (typeof ev.data !== 'string' || !ev.origin.includes('youtube.com')) return;
+    try {
+      const msg = JSON.parse(ev.data);
+      if (msg.event === 'infoDelivery' && msg.info) {
+        if (typeof msg.info.currentTime === 'number') ST.ytTempo = msg.info.currentTime;
+        if (typeof msg.info.playerState === 'number') ST.ytTocando = msg.info.playerState === 1;
+      }
+    } catch (e) { /* ignora */ }
+  }
+
+  async function capturarEcraAoVivo() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
+      setStatus('Este browser não suporta captura de ecrã (usa Chrome, Edge ou Firefox no computador).', true);
+      return;
+    }
+    limparMidiaInterna();
+    try {
+      const stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+      ST.ecraStream = stream;
+      ST.videoNome = 'Captura ao vivo do ecrã';
+      const drop = $('#vid-dropzone');
+      const palco = $('#vid-cinema-palco');
+      const player = $('#vid-player');
+      const nome = $('#vid-nome');
+      const limparBtn = $('#vid-limpar');
+      if (drop) drop.hidden = true;
+      if (palco) palco.hidden = false;
+      if (limparBtn) limparBtn.hidden = false;
+      if (nome) nome.textContent = ST.videoNome;
+      if (player) {
+        player.hidden = false;
+        player.muted = true;
+        player.srcObject = stream;
+        await player.play().catch(() => {});
+      }
+      stream.getVideoTracks()[0]?.addEventListener('ended', () => {
+        if (ST.ecraStream === stream) limparTudo();
+      });
+      await montarAvatarNoOverlay();
+      iniciarLoop();
+      setStatus('Ecrã capturado! Liga «Scan de texto no vídeo» (para legendas visíveis) ou «Ouvir áudio pelo microfone».');
+    } catch (e) {
+      setStatus('Captura de ecrã cancelada.', true);
+    }
+  }
+
+  function pararScan() {
+    ST.scanAtivo = false;
+    clearInterval(ST.scanTimer);
+    ST.scanTimer = 0;
+    const bt = $('#vid-scan-btn');
+    if (bt) { bt.classList.remove('on'); bt.setAttribute('aria-pressed', 'false'); bt.textContent = 'Scan de texto no vídeo'; }
+  }
+
+  function alternarScan() {
+    if (ST.scanAtivo) {
+      pararScan();
+      setStatus('Scan de texto no vídeo desligado.');
+      return;
+    }
+    const v = $('#vid-player');
+    if (!v || v.hidden || (!v.src && !v.srcObject)) {
+      setStatus('Abre primeiro um vídeo ou captura de ecrã para fazer scan das legendas na imagem.', true);
+      return;
+    }
+    ST.scanAtivo = true;
+    ST.scanUltTexto = '';
+    ST.scanHash = 0;
+    const bt = $('#vid-scan-btn');
+    if (bt) { bt.classList.add('on'); bt.setAttribute('aria-pressed', 'true'); bt.textContent = '⏹ Parar scan'; }
+    setStatus('Scan activo: a ler legendas visíveis na parte inferior do vídeo…');
+
+    const c = document.createElement('canvas');
+    const ctx = c.getContext('2d', { willReadFrequently: true });
+    ST.scanTimer = setInterval(async () => {
+      if (!ST.scanAtivo || ST.scanBusy) return;
+      if (!v.videoWidth || !v.videoHeight) return;
+      ST.scanBusy = true;
+      try {
+        const w = 640, h = 150;
+        c.width = w; c.height = h;
+        const sy = Math.round(v.videoHeight * 0.74);
+        const sh = v.videoHeight - sy;
+        ctx.drawImage(v, 0, sy, v.videoWidth, sh, 0, 0, w, h);
+        const imgData = ctx.getImageData(0, 0, w, h).data;
+        let soma = 0;
+        for (let i = 0; i < imgData.length; i += 64) soma += imgData[i];
+        if (Math.abs(soma - ST.scanHash) < 2500) return;
+        ST.scanHash = soma;
+
+        let texto = '';
+        if ('TextDetector' in global) {
+          try {
+            const det = new global.TextDetector();
+            const blocos = await det.detect(c);
+            texto = blocos.map(b => b.rawValue || '').join(' ').replace(/\s+/g, ' ').trim();
+          } catch (e) { texto = ''; }
+        }
+        if (!texto) {
+          const r = await fetch('api/ocr', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ imagem: c.toDataURL('image/jpeg', 0.65) }),
+          });
+          if (r.ok) {
+            const d = await r.json();
+            if (d && d.ok && d.texto) texto = d.texto;
+          } else if (r.status === 503 && !('TextDetector' in global)) {
+            pararScan();
+            setStatus('Scan OCR de imagem requer TextDetector no Chrome ou chave no servidor. Usa «Ouvir áudio pelo microfone» ou carrega um .srt.', true);
+            return;
+          }
+        }
+        if (texto && texto !== ST.scanUltTexto && texto.length >= 2) {
+          ST.scanUltTexto = texto;
+          const t = tempoAtual();
+          const cue = { ini: t, fim: t + 3.5, texto };
+          ST.cues.push(cue);
+          ST.atual = ST.cues.length - 1;
+          ST.cueSig = ST.atual + ':' + texto;
+          prepararCueNoOverlay(cue);
+          pintarListaFalas();
+        }
+      } catch (e) { /* ignora erro pontual */ } finally {
+        ST.scanBusy = false;
+      }
+    }, 1200);
+  }
+
+  /* ---------------- Loop Principal ---------------- */
   function loopPrincipal(ts) {
     if (!ST.ativo) { ST.raf = 0; return; }
     const dt = ST.lastTs ? Math.min(0.08, (ts - ST.lastTs) / 1000) : 0.016;
@@ -707,24 +1125,19 @@
         }
       }
       const cue = ST.atual >= 0 ? ST.cues[ST.atual] : null;
-      if (cue && (estaTocando() || ST.demoPlay)) {
-        desenharFrameOverlay(cue, seg);
-      } else if (cue && !estaTocando()) {
-        desenharFrameOverlay(cue, seg);
-      }
+      if (cue) desenharFrameOverlay(cue, seg);
     }
+
+    if (ST.gravando) desenharComposicao();
 
     ST.raf = requestAnimationFrame(loopPrincipal);
   }
 
   function iniciarLoop() {
-    if (!ST.raf) {
-      ST.lastTs = 0;
-      ST.raf = requestAnimationFrame(loopPrincipal);
-    }
+    if (!ST.raf) { ST.lastTs = 0; ST.raf = requestAnimationFrame(loopPrincipal); }
   }
 
-  /* ---------------- Lista de falas ---------------- */
+  /* ---------------- Lista de Falas ---------------- */
   function pintarListaFalas() {
     const lista = $('#vid-cues');
     const conta = $('#vid-contas');
@@ -732,29 +1145,26 @@
     const expSrt = $('#vid-exportar-srt');
     const prev = $('#vid-prev');
     const next = $('#vid-next');
+    const wavBtn = $('#vid-extrair-audio');
+    const recBtn = $('#vid-gravar-boneco');
     if (!lista) return;
 
     if (expTxt) expTxt.disabled = !ST.cues.length;
     if (expSrt) expSrt.disabled = !ST.cues.length;
     if (prev) prev.disabled = !ST.cues.length;
     if (next) next.disabled = !ST.cues.length;
+    if (wavBtn) wavBtn.disabled = !ST.video;
+    if (recBtn) recBtn.disabled = !ST.video && !ST.demo && !ST.ecraStream;
 
     if (!ST.cues.length) {
-      lista.innerHTML = '<li class="vid-vazio">Ainda sem legendas. Escolhe um filme com legendas (.srt/.vtt/.ass), carrega um MP4 com faixa de texto ou experimenta o filme de exemplo.</li>';
+      lista.innerHTML = '<li class="vid-vazio">Ainda sem falas. Escolhe um filme/áudio, cola um link do YouTube ou experimenta o filme de exemplo.</li>';
       if (conta) conta.textContent = '0 falas';
       return;
     }
 
     const q = ST.filtro.trim().toLowerCase();
-    const filtradas = ST.cues.map((c, i) => ({ c, i }))
-      .filter(x => !q || x.c.texto.toLowerCase().includes(q));
-
-    if (conta) {
-      conta.textContent = q
-        ? filtradas.length + ' de ' + ST.cues.length + ' falas'
-        : ST.cues.length + ' falas';
-    }
-
+    const filtradas = ST.cues.map((c, i) => ({ c, i })).filter(x => !q || x.c.texto.toLowerCase().includes(q));
+    if (conta) conta.textContent = q ? filtradas.length + ' de ' + ST.cues.length + ' falas' : ST.cues.length + ' falas';
     if (!filtradas.length) {
       lista.innerHTML = '<li class="vid-vazio">Nenhuma fala corresponde à pesquisa.</li>';
       return;
@@ -764,9 +1174,7 @@
     if (!q && filtradas.length > 60) {
       const a = Math.max(0, (ST.atual < 0 ? 0 : ST.atual) - 6);
       janela = filtradas.slice(a, a + 60);
-    } else if (filtradas.length > 80) {
-      janela = filtradas.slice(0, 80);
-    }
+    } else if (filtradas.length > 80) janela = filtradas.slice(0, 80);
 
     lista.innerHTML = janela.map(({ c, i }) =>
       '<li><button type="button" class="vid-cue' + (i === ST.atual ? ' on' : '') +
@@ -786,18 +1194,25 @@
     if (ST.demo) {
       ST.demoT = cue.ini + 0.05;
       desenharCanvasDemo(ST.demoT);
+    } else if (ST.ytId) {
+      const f = $('#vid-yt-frame');
+      if (f && f.contentWindow) {
+        f.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'seekTo', args: [cue.ini, true] }), '*');
+      }
+      ST.ytTempo = cue.ini + 0.05;
+    } else if (ST.audioFich) {
+      const a = $('#vid-audio-player');
+      if (a && a.src) try { a.currentTime = Math.max(0, cue.ini + ST.offset + 0.03); } catch (e) { /* ok */ }
     } else {
       const v = $('#vid-player');
-      if (v && v.src) {
-        try { v.currentTime = Math.max(0, cue.ini + ST.offset + 0.03); } catch (e) { /* sem metadados */ }
-      }
+      if (v && v.src) try { v.currentTime = Math.max(0, cue.ini + ST.offset + 0.03); } catch (e) { /* ok */ }
     }
     prepararCueNoOverlay(cue);
     desenharFrameOverlay(cue, tempoAtual());
     pintarListaFalas();
   }
 
-  /* ---------------- Carregamento de ficheiros ---------------- */
+  /* ---------------- Ficheiros ---------------- */
   function lerTextTracks(video) {
     const trilhas = video && video.textTracks;
     if (!trilhas || !trilhas.length) return;
@@ -815,8 +1230,7 @@
         .map(c => ({ ini: c.startTime, fim: c.endTime, texto: String(c.text || '').replace(/\s+/g, ' ').trim() }))
         .filter(c => c.texto);
       if (ST.cues.length) {
-        ST.atual = -1;
-        ST.cueSig = '';
+        ST.atual = -1; ST.cueSig = '';
         setStatus('Legendas lidas da faixa do leitor: ' + ST.cues.length + ' falas.');
         pintarListaFalas();
         irParaFala(0);
@@ -834,56 +1248,77 @@
     const ficheiros = Array.from(lista || []);
     if (!ficheiros.length) return;
     const video = ficheiros.find(f => VIDEO_EXT.includes(extDe(f.name))) || null;
+    const audio = !video ? (ficheiros.find(f => AUDIO_EXT.includes(extDe(f.name))) || null) : null;
     const legendas = ficheiros.filter(f => SUB_EXT.includes(extDe(f.name)));
-    if (!video && !legendas.length) {
-      setStatus('Escolhe um vídeo (MP4, MOV, WebM, MKV) ou legendas (.srt, .vtt, .ass, .ssa).', true);
+    if (!video && !audio && !legendas.length) {
+      setStatus('Escolhe um vídeo, áudio (ex.: WhatsApp .ogg/.mp3) ou legendas (.srt, .vtt, .ass).', true);
       return;
     }
     const melhorLeg = legendas.length
-      ? legendas.slice().sort((a, b) => pontuarLegenda(b, video || ST.video) - pontuarLegenda(a, video || ST.video))[0]
+      ? legendas.slice().sort((a, b) => pontuarLegenda(b, video || audio || ST.video) - pontuarLegenda(a, video || audio || ST.video))[0]
       : null;
 
-    if (!video && melhorLeg && ST.video) {
+    if (!video && !audio && melhorLeg && (ST.video || ST.audioFich || ST.ytId || ST.ecraStream)) {
       await carregarLegendaSozinha(melhorLeg);
       return;
     }
-    await carregarFilme(video, melhorLeg);
+    await carregarMidia(video, audio, melhorLeg);
   }
 
   async function carregarLegendaSozinha(legenda) {
     setStatus('A carregar legendas…');
-    ST.legenda = legenda;
-    ST.legendaNome = legenda.name;
+    ST.legenda = legenda; ST.legendaNome = legenda.name;
     let cues = [];
     try { cues = parseLegendas(descodificarTexto(await legenda.arrayBuffer())); } catch (e) { cues = []; }
-    if (!cues.length) {
-      setStatus('O ficheiro de legendas não tem falas com tempo legíveis.', true);
-      return;
-    }
+    if (!cues.length) { setStatus('O ficheiro de legendas não tem falas com tempo legíveis.', true); return; }
     ST.cues = cues.slice(0, MAX_FALAS);
-    ST.atual = -1;
-    ST.cueSig = '';
+    ST.atual = -1; ST.cueSig = '';
     setStatus('Legendas carregadas (' + legenda.name + '): ' + ST.cues.length + ' falas.');
     pintarListaFalas();
     irParaFala(0);
   }
 
-  async function carregarFilme(video, legenda) {
+  function limparMidiaInterna() {
     pararDemo();
+    pararMic();
+    pararScan();
+    pararGravacaoVideo();
     if (ST.limparTrack) { ST.limparTrack(); ST.limparTrack = null; }
+    if (ST.ecraStream) {
+      ST.ecraStream.getTracks().forEach(t => t.stop());
+      ST.ecraStream = null;
+    }
     if (ST.url) { try { URL.revokeObjectURL(ST.url); } catch (e) { /* ok */ } ST.url = ''; }
-    ST.cues = [];
-    ST.atual = -1;
-    ST.cueSig = '';
+    const p = $('#vid-player');
+    if (p) { try { p.pause(); } catch (e) { /* ok */ } p.srcObject = null; p.removeAttribute('src'); p.hidden = true; }
+    const a = $('#vid-audio-player');
+    if (a) { try { a.pause(); } catch (e) { /* ok */ } a.removeAttribute('src'); }
+    const ab = $('#vid-audio-box');
+    if (ab) ab.hidden = true;
+    const yt = $('#vid-yt-box');
+    if (yt) yt.hidden = true;
+    const ytf = $('#vid-yt-frame');
+    if (ytf) ytf.src = 'about:blank';
+    ST.ytId = ''; ST.ytTempo = 0; ST.ytTocando = false;
+    ST.video = null; ST.audioFich = null; ST.legenda = null;
+    ST.cues = []; ST.atual = -1; ST.cueSig = '';
+  }
+
+  async function carregarMidia(video, audio, legenda) {
+    limparMidiaInterna();
     ST.video = video;
+    ST.audioFich = audio;
     ST.legenda = legenda;
-    ST.videoNome = video ? video.name : '';
+    ST.videoNome = video ? video.name : (audio ? audio.name : '');
     ST.legendaNome = legenda ? legenda.name : '';
 
     const drop = $('#vid-dropzone');
     const palco = $('#vid-cinema-palco');
     const player = $('#vid-player');
     const demoBox = $('#vid-demo-box');
+    const audioBox = $('#vid-audio-box');
+    const audioPlayer = $('#vid-audio-player');
+    const audioNome = $('#vid-audio-nome');
     const nome = $('#vid-nome');
     const limparBtn = $('#vid-limpar');
 
@@ -892,22 +1327,24 @@
     if (demoBox) demoBox.hidden = true;
     if (limparBtn) limparBtn.hidden = false;
     if (nome) {
-      nome.textContent = video
-        ? video.name + ' · ' + fmtTamanho(video.size)
-        : (legenda ? 'Só legendas · ' + legenda.name : 'Sem vídeo');
+      const midia = video || audio;
+      nome.textContent = midia ? midia.name + ' · ' + fmtTamanho(midia.size) : ('Só legendas · ' + legenda.name);
     }
 
     if (video && player) {
       ST.url = URL.createObjectURL(video);
+      player.muted = false;
       player.src = ST.url;
       player.hidden = false;
       player.load();
-    } else if (player) {
-      player.hidden = true;
-      player.removeAttribute('src');
+    } else if (audio && audioBox && audioPlayer) {
+      ST.url = URL.createObjectURL(audio);
+      audioPlayer.src = ST.url;
+      audioBox.hidden = false;
+      if (audioNome) audioNome.textContent = audio.name;
     }
 
-    setStatus('A analisar vídeo e legendas…');
+    setStatus('A preparar leitor e overlay 3D…');
     await montarAvatarNoOverlay();
 
     let cues = [];
@@ -925,12 +1362,12 @@
           cues = emb.cues;
           setStatus('Legendas lidas de dentro do filme (' + emb.codec + '): ' + cues.length + ' falas.');
         } else if (leg.length) {
-          setStatus('O filme tem faixa de legendas (' + leg.map(p => p.codec).join(', ') + '), mas precisa de um ficheiro .srt/.vtt ao lado.');
+          setStatus('O filme tem faixa de legendas (' + leg.map(p => p.codec).join(', ') + '). Adiciona um .srt/.vtt ou usa «Scan de texto».');
         } else if (info.tipo === 'mp4') {
-          setStatus('Este MP4/MOV não traz faixa de legendas. Podes adicionar um .srt/.vtt/.ass ou usar o microfone.');
+          setStatus('Este MP4/MOV não traz legendas. Podes extrair áudio (.wav), ligar o microfone ou activar «Scan de texto no vídeo».');
         }
       } catch (e) {
-        setStatus('Não foi possível inspeccionar as faixas do vídeo. Adiciona um ficheiro .srt/.vtt.', true);
+        setStatus('Não foi possível inspeccionar o vídeo. Adiciona .srt/.vtt ou usa o microfone.', true);
       }
     }
 
@@ -938,38 +1375,32 @@
 
     ST.cues = cues.slice(0, MAX_FALAS);
     if (ST.cues.length) {
-      if (legenda) {
-        setStatus('Legendas prontas (' + legenda.name + '): ' + ST.cues.length + ' falas. Carrega em Reproduzir no vídeo.');
-      }
+      if (legenda) setStatus('Legendas prontas (' + legenda.name + '): ' + ST.cues.length + ' falas.');
       pintarListaFalas();
       irParaFala(0);
     } else {
-      if (!ST.statusMsg) {
-        setStatus('Sem legendas detectadas. Adiciona um .srt/.vtt/.ass ou liga o microfone para ouvir o som.');
-      }
+      if (audio) setStatus('Áudio carregado! Reproduz em altifalante e carrega em «Ouvir áudio pelo microfone» para traduzir em sinais.');
+      else if (!ST.statusMsg) setStatus('Sem legendas detectadas. Carrega .srt/.vtt, usa «Scan de texto» ou «Ouvir áudio pelo microfone».');
       pintarListaFalas();
       prepararCueNoOverlay(null);
     }
     iniciarLoop();
   }
 
-  async function iniciarDemo() {
-    pararMic();
-    if (ST.limparTrack) { ST.limparTrack(); ST.limparTrack = null; }
-    if (ST.url) { try { URL.revokeObjectURL(ST.url); } catch (e) { /* ok */ } ST.url = ''; }
-    const player = $('#vid-player');
-    if (player) { player.pause(); player.hidden = true; player.removeAttribute('src'); }
+  async function iniciarDemo(tipo, pausado) {
+    limparMidiaInterna();
+    DEMO_TIPO = tipo === 'billy' ? 'billy' : 'basico';
+    DEMO_CENAS = DEMO_TIPO === 'billy' ? DEMO_BILLY : DEMO_BASICO;
+    DEMO_DURACAO = DEMO_TIPO === 'billy' ? 38.4 : 26.2;
 
     ST.demo = true;
-    ST.demoPlay = true;
+    ST.demoPlay = !pausado;
     ST.demoT = 0.4;
-    ST.video = null;
-    ST.legenda = null;
-    ST.videoNome = 'Cena de exemplo · Viva Surdo';
-    ST.legendaNome = 'demo.srt';
+    ST.videoNome = DEMO_TIPO === 'billy'
+      ? 'Billy Graham — Fé, Esperança e Paz'
+      : 'Vídeo Básico — Dia a dia em Angola';
+    ST.legendaNome = DEMO_TIPO + '.srt';
     ST.cues = DEMO_CENAS.map(c => ({ ini: c.ini, fim: c.fim, texto: c.texto }));
-    ST.atual = -1;
-    ST.cueSig = '';
 
     const drop = $('#vid-dropzone');
     const palco = $('#vid-cinema-palco');
@@ -982,42 +1413,23 @@
     if (palco) palco.hidden = false;
     if (demoBox) demoBox.hidden = false;
     if (limparBtn) limparBtn.hidden = false;
-    if (nome) nome.textContent = ST.videoNome + ' · 6 falas';
-    if (btPlay) btPlay.textContent = '⏸ Pausar';
+    if (nome) nome.textContent = ST.videoNome + ' · ' + ST.cues.length + ' falas';
+    if (btPlay) btPlay.textContent = ST.demoPlay ? '⏸ Pausar' : '▶ Reproduzir';
 
     desenharCanvasDemo(ST.demoT);
-    setStatus('A reproduzir filme de exemplo com overlay 3D da sinalizadora. Podes arrastar a janela ou mudar de canto.');
+    setStatus('A reproduzir «' + ST.videoNome + '» com overlay da sinalizadora.');
     await montarAvatarNoOverlay();
     pintarListaFalas();
     irParaFala(0);
     iniciarLoop();
   }
 
-  function pararDemo() {
-    ST.demo = false;
-    ST.demoPlay = false;
-    ST.demoT = 0;
-  }
+  function pararDemo() { ST.demo = false; ST.demoPlay = false; ST.demoT = 0; }
 
   function limparTudo() {
-    pararDemo();
-    pararMic();
-    if (ST.limparTrack) { ST.limparTrack(); ST.limparTrack = null; }
-    if (ST.url) { try { URL.revokeObjectURL(ST.url); } catch (e) { /* ok */ } ST.url = ''; }
-    const player = $('#vid-player');
-    if (player) { try { player.pause(); } catch (e) { /* ok */ } player.removeAttribute('src'); player.load(); }
-    ST.video = null;
-    ST.legenda = null;
-    ST.videoNome = '';
-    ST.legendaNome = '';
-    ST.cues = [];
-    ST.atual = -1;
-    ST.cueSig = '';
-    ST.beats = [];
-    ST.passos = [];
-    ST.poses = null;
-    ST.svgBeats = [];
-
+    limparMidiaInterna();
+    ST.videoNome = ''; ST.legendaNome = '';
+    ST.beats = []; ST.passos = []; ST.poses = null; ST.svgBeats = [];
     const drop = $('#vid-dropzone');
     const palco = $('#vid-cinema-palco');
     const nome = $('#vid-nome');
@@ -1026,23 +1438,18 @@
     if (palco) palco.hidden = true;
     if (nome) nome.textContent = 'Nenhum filme aberto';
     if (limparBtn) limparBtn.hidden = true;
-
     const b = bridge();
     if (b.devolverAvatar) b.devolverAvatar();
-    setStatus('Escolhe um filme (.mp4/.mov/.webm) e as legendas (.srt/.vtt/.ass), ou experimenta o filme de exemplo.');
+    setStatus('Escolhe um filme/áudio, cola um link do YouTube, captura o ecrã ou experimenta o filme de exemplo.');
     pintarListaFalas();
   }
 
-  /* ---------------- Microfone sobre filme sem legendas ---------------- */
+  /* ---------------- Microfone sobre filme/áudio ---------------- */
   function pararMic() {
     ST.micAtivo = false;
     if (global.AO_VIVO && global.AO_VIVO.ligado()) global.AO_VIVO.parar();
     const bt = $('#vid-mic');
-    if (bt) {
-      bt.setAttribute('aria-pressed', 'false');
-      bt.classList.remove('ativo');
-      bt.textContent = 'Ouvir áudio pelo microfone';
-    }
+    if (bt) { bt.setAttribute('aria-pressed', 'false'); bt.classList.remove('ativo'); bt.textContent = 'Ouvir áudio pelo microfone'; }
   }
 
   function alternarMic() {
@@ -1057,8 +1464,7 @@
     }
     const ok = global.AO_VIVO.iniciar({
       aoProvisorio: (txt) => {
-        const cc = $('#vid-cc');
-        const ccTxt = $('#vid-cc-txt');
+        const cc = $('#vid-cc'), ccTxt = $('#vid-cc-txt');
         if (cc) cc.hidden = !ST.mostrarCC;
         if (ccTxt) ccTxt.textContent = '… ' + txt;
       },
@@ -1073,54 +1479,45 @@
         iniciarLoop();
       },
       aoErro: (erro, fatal) => {
-        if (fatal) {
-          pararMic();
-          setStatus('Não foi possível aceder ao microfone (' + erro + ').', true);
-        }
+        if (fatal) { pararMic(); setStatus('Não foi possível aceder ao microfone (' + erro + ').', true); }
       },
     });
     if (ok) {
       ST.micAtivo = true;
       const bt = $('#vid-mic');
-      if (bt) {
-        bt.setAttribute('aria-pressed', 'true');
-        bt.classList.add('ativo');
-        bt.textContent = 'Parar microfone';
-      }
-      setStatus('Microfone ligado: aproxima do som do filme para gerar legendas e sinais ao vivo.');
+      if (bt) { bt.setAttribute('aria-pressed', 'true'); bt.classList.add('ativo'); bt.textContent = 'Parar microfone'; }
+      setStatus('Microfone ligado: aproxima do som do filme ou áudio do WhatsApp para sinalizar ao vivo.');
     }
   }
 
-  /* ---------------- Montagem do Avatar 3D no Overlay ---------------- */
+  /* ---------------- Montar Avatar no Overlay ---------------- */
   async function montarAvatarNoOverlay() {
     const palco = $('#vid-ov-palco');
     if (!palco) return;
-    if (!(global.AVATAR && global.SINAL3D)) {
+    const b = bridge();
+    const a11y = b.getA11y ? b.getA11y() : null;
+    if (a11y && a11y.modoLeve) {
       desenharFallbackSvg(-1);
       return;
     }
+    if (global.garantirMotor3D) {
+      try { await global.garantirMotor3D(); } catch (e) { /* cai para SVG */ }
+    }
+    if (!(global.AVATAR && global.SINAL3D)) { desenharFallbackSvg(-1); return; }
     try {
-      const b = bridge();
       await global.AVATAR.init(palco, { progresso: b.espera3d });
-      if (!ST.ativo) {
-        if (b.devolverAvatar) b.devolverAvatar();
-        return;
-      }
+      if (!ST.ativo) { if (b.devolverAvatar) b.devolverAvatar(); return; }
       const esp = palco.querySelector('.vid-ov-espera');
       if (esp) esp.remove();
       global.AVATAR.enquadrar('peito', 1.08);
-    } catch (e) {
-      desenharFallbackSvg(-1);
-    }
+    } catch (e) { desenharFallbackSvg(-1); }
   }
 
-  /* ---------------- Posição, tamanho, opacidade e arrasto do overlay ---------------- */
   function aplicarEstiloOverlay() {
     const cinema = $('#vid-cinema-palco');
     const ov = $('#vid-overlay');
     const reabrir = $('#vid-reabrir-ov');
     if (!cinema || !ov) return;
-
     cinema.classList.toggle('pos-lado', ST.pos === 'lado');
     ov.classList.remove('pos-br', 'pos-bl', 'pos-tr', 'pos-tl', 'tam-p', 'tam-m', 'tam-g');
     if (ST.pos !== 'lado') ov.classList.add('pos-' + ST.pos);
@@ -1128,26 +1525,16 @@
     ov.style.setProperty('--vid-opac', String((ST.opac / 100).toFixed(2)));
     ov.hidden = ST.oculto;
     if (reabrir) reabrir.hidden = !ST.oculto;
-
     if (ST.dragX == null || ST.pos === 'lado') {
-      ov.style.left = '';
-      ov.style.top = '';
-      ov.style.right = '';
-      ov.style.bottom = '';
+      ov.style.left = ''; ov.style.top = ''; ov.style.right = ''; ov.style.bottom = '';
     } else {
-      ov.style.left = ST.dragX + 'px';
-      ov.style.top = ST.dragY + 'px';
-      ov.style.right = 'auto';
-      ov.style.bottom = 'auto';
+      ov.style.left = ST.dragX + 'px'; ov.style.top = ST.dragY + 'px';
+      ov.style.right = 'auto'; ov.style.bottom = 'auto';
     }
-
     $$('[data-vid-pos]').forEach(b => b.classList.toggle('on', b.dataset.vidPos === ST.pos));
     $$('[data-vid-tam]').forEach(b => b.classList.toggle('on', b.dataset.vidTam === ST.tam));
     const ccBtn = $('#vid-cc-toggle');
-    if (ccBtn) {
-      ccBtn.classList.toggle('on', ST.mostrarCC);
-      ccBtn.setAttribute('aria-pressed', String(ST.mostrarCC));
-    }
+    if (ccBtn) { ccBtn.classList.toggle('on', ST.mostrarCC); ccBtn.setAttribute('aria-pressed', String(ST.mostrarCC)); }
     const cc = $('#vid-cc');
     if (cc) cc.hidden = !ST.mostrarCC || !ST.cues.length;
     const syncLbl = $('#vid-sync-val');
@@ -1155,45 +1542,27 @@
   }
 
   function ligarArrastoOverlay() {
-    const handle = $('#vid-ov-drag');
-    const ov = $('#vid-overlay');
-    const cinema = $('#vid-cinema-palco');
+    const handle = $('#vid-ov-drag'), ov = $('#vid-overlay'), cinema = $('#vid-cinema-palco');
     if (!handle || !ov || !cinema) return;
-
     let arrastando = false, startX = 0, startY = 0, origLeft = 0, origTop = 0;
-
     handle.addEventListener('pointerdown', (e) => {
       if (e.target.closest('button') || ST.pos === 'lado') return;
       arrastando = true;
       handle.setPointerCapture(e.pointerId);
-      const cr = cinema.getBoundingClientRect();
-      const or = ov.getBoundingClientRect();
-      startX = e.clientX;
-      startY = e.clientY;
-      origLeft = or.left - cr.left;
-      origTop = or.top - cr.top;
+      const cr = cinema.getBoundingClientRect(), or = ov.getBoundingClientRect();
+      startX = e.clientX; startY = e.clientY;
+      origLeft = or.left - cr.left; origTop = or.top - cr.top;
       ov.classList.add('arrastando');
     });
-
     handle.addEventListener('pointermove', (e) => {
       if (!arrastando) return;
-      const cr = cinema.getBoundingClientRect();
-      const or = ov.getBoundingClientRect();
-      const nx = Math.max(8, Math.min(cr.width - or.width - 8, origLeft + (e.clientX - startX)));
-      const ny = Math.max(8, Math.min(cr.height - or.height - 8, origTop + (e.clientY - startY)));
-      ST.dragX = Math.round(nx);
-      ST.dragY = Math.round(ny);
-      ov.style.left = ST.dragX + 'px';
-      ov.style.top = ST.dragY + 'px';
-      ov.style.right = 'auto';
-      ov.style.bottom = 'auto';
+      const cr = cinema.getBoundingClientRect(), or = ov.getBoundingClientRect();
+      ST.dragX = Math.round(Math.max(8, Math.min(cr.width - or.width - 8, origLeft + (e.clientX - startX))));
+      ST.dragY = Math.round(Math.max(8, Math.min(cr.height - or.height - 8, origTop + (e.clientY - startY))));
+      ov.style.left = ST.dragX + 'px'; ov.style.top = ST.dragY + 'px';
+      ov.style.right = 'auto'; ov.style.bottom = 'auto';
     });
-
-    const soltar = () => {
-      if (!arrastando) return;
-      arrastando = false;
-      ov.classList.remove('arrastando');
-    };
+    const soltar = () => { if (arrastando) { arrastando = false; ov.classList.remove('arrastando'); } };
     handle.addEventListener('pointerup', soltar);
     handle.addEventListener('pointercancel', soltar);
   }
@@ -1203,42 +1572,80 @@
     carregarPrefs();
     return `
     <section class="entrada vid-topo-sec">
-      <p class="kicker">Vídeos e Filmes · Overlay 3D</p>
-      <h1>Vê qualquer vídeo com a sinalizadora por cima.</h1>
-      <p class="sub">Carrega um filme com legendas (.srt, .vtt, .ass ou embutidas em MP4/MOV), ou testa a cena de exemplo. A janela da sinalizadora acompanha cada fala em tempo real e funciona em ecrã inteiro.</p>
+      <p class="kicker">Vídeos, Filmes, YouTube e Áudios · Overlay 3D</p>
+      <h1>Traduz vídeos, filmes, YouTube e áudios com o boneco por cima.</h1>
+      <p class="sub">Abre um vídeo ou áudio (WhatsApp), cola um link do YouTube (com transcrição online), captura um vídeo ao vivo no ecrã ou grava o próprio vídeo com a sinalizadora 3D aplicada.</p>
     </section>
 
-    <section class="vid-acoes-topo" aria-label="Abrir vídeo e legendas">
+    <section class="vid-presets" aria-label="Vídeos e pregações prontos a ver">
+      <button type="button" class="vid-preset-card" data-vid-preset="demo:basico">
+        <span class="vid-preset-tag">0 MB · LGA</span>
+        <strong>Vídeo Básico — Dia a dia</strong>
+        <small>Saudações, família e escola em sinais</small>
+      </button>
+      <button type="button" class="vid-preset-card" data-vid-preset="demo:billy">
+        <span class="vid-preset-tag">0 MB · Fé</span>
+        <strong>Billy Graham — Fé e Esperança</strong>
+        <small>Pregação traduzida com legendas</small>
+      </button>
+      <button type="button" class="vid-preset-card" data-vid-preset="yt:6ATJ6avomUg" data-vid-titulo="Billy Graham — Quem é Jesus Cristo? (YouTube)" data-vid-resumo="Quem é Jesus Cristo. Hoje falamos sobre fé, esperança, amor e paz no coração. Deus ajuda a família e traz luz para o caminho.">
+        <span class="vid-preset-tag">YouTube · Pregação</span>
+        <strong>Billy Graham — Jesus Cristo</strong>
+        <small>Sermão com overlay da sinalizadora</small>
+      </button>
+      <button type="button" class="vid-preset-card" data-vid-preset="yt:bSnqCqt5-sY" data-vid-titulo="Excel Básico — Aula 1 (YouTube)" data-vid-resumo="Hoje vamos estudar computador e Excel. Aprende a somar números, organizar dinheiro numa tabela, guardar o ficheiro e trabalhar bem.">
+        <span class="vid-preset-tag">YouTube · Trabalho</span>
+        <strong>Excel Básico — Aula 1</strong>
+        <small>Fórmulas, soma e formatação</small>
+      </button>
+    </section>
+
+    <div class="vid-yt-bar" role="search" aria-label="Carregar vídeo do YouTube">
+      <input type="url" id="vid-yt-url" placeholder="Cola um link do YouTube (ex.: https://youtu.be/...)" aria-label="Link do vídeo do YouTube">
+      <button class="bt primario" id="vid-yt-btn" type="button">Carregar YouTube</button>
+    </div>
+
+    <section class="vid-acoes-topo" aria-label="Abrir vídeo, áudio ou ecrã">
       <label class="bt primario vid-btn-file">
-        Escolher filme e legendas
-        <input type="file" id="vid-files" multiple accept="video/*,.mp4,.m4v,.mov,.webm,.ogv,.ogg,.mkv,.avi,.srt,.vtt,.ass,.ssa,text/plain">
+        Escolher vídeo / áudio / legendas
+        <input type="file" id="vid-files" multiple accept="video/*,audio/*,.mp4,.m4v,.mov,.webm,.ogv,.ogg,.opus,.mp3,.wav,.m4a,.mkv,.avi,.srt,.vtt,.ass,.ssa,text/plain">
       </label>
       <label class="bt vid-btn-file">
-        Escolher pasta do filme
+        Pasta do filme
         <input type="file" id="vid-pasta" webkitdirectory directory multiple>
       </label>
       <label class="bt vid-btn-file">
-        Adicionar / trocar legendas
+        Adicionar legendas
         <input type="file" id="vid-sub-so" accept=".srt,.vtt,.ass,.ssa,text/plain">
       </label>
-      <button class="bt" id="vid-demo-btn" type="button">Experimentar filme de exemplo</button>
-      <button class="bt" id="vid-limpar" type="button" hidden>Fechar filme</button>
+      <button class="bt" id="vid-ecra-btn" type="button">Capturar vídeo ao vivo na tela</button>
+      <button class="bt" id="vid-demo-btn" type="button">Vídeo Básico (0 MB)</button>
+      <button class="bt" id="vid-billy-btn" type="button">Billy Graham (0 MB)</button>
+      <button class="bt" id="vid-limpar" type="button" hidden>Fechar</button>
     </section>
 
-    <p class="recado vid-estado" id="vid-estado" role="status">Escolhe um filme e as legendas, arrasta os ficheiros para baixo, ou carrega em «Experimentar filme de exemplo».</p>
+    <p class="recado vid-estado" id="vid-estado" role="status">Escolhe um filme/áudio, cola um link do YouTube, captura o ecrã ou experimenta o filme de exemplo.</p>
 
     <div class="vid-dropzone" id="vid-dropzone">
       <div class="vid-drop-ico" aria-hidden="true">🎬</div>
-      <h2>Arrasta um filme ou episódio para aqui</h2>
-      <p>Suporta <strong>MP4, MOV, WebM</strong> com legendas embutidas (3GPP/tx3g) ou ficheiros <strong>.srt, .vtt, .ass, .ssa</strong> ao lado. Tudo fica no teu aparelho.</p>
+      <h2>Arrasta um vídeo, filme ou áudio do WhatsApp para aqui</h2>
+      <p>Suporta <strong>MP4, MOV, WebM</strong> (com legendas embutidas 3GPP/tx3g), áudios <strong>.ogg/.opus/.mp3/.wav</strong>, legendas <strong>.srt/.vtt/.ass</strong>, links do <strong>YouTube</strong> e captura ao vivo do ecrã.</p>
       <div class="vid-drop-acoes">
-        <button class="bt primario" id="vid-demo-btn-2" type="button">Ver filme de exemplo com overlay 3D</button>
+        <button class="bt primario" id="vid-demo-btn-2" type="button">Vídeo Básico em LGA (0 MB)</button>
+        <button class="bt" id="vid-billy-btn-2" type="button">Pregação Billy Graham (0 MB)</button>
       </div>
     </div>
 
     <div class="vid-cinema-palco" id="vid-cinema-palco" hidden>
       <div class="vid-tela">
-        <video id="vid-player" class="vid-player" controls playsinline preload="metadata" aria-label="Leitor de vídeo"></video>
+        <video id="vid-player" class="vid-player" controls playsinline preload="metadata" hidden aria-label="Leitor de vídeo"></video>
+        <div class="vid-yt-box" id="vid-yt-box" hidden>
+          <iframe id="vid-yt-frame" class="vid-yt-frame" title="Vídeo do YouTube" allow="autoplay; encrypted-media; fullscreen" allowfullscreen></iframe>
+        </div>
+        <div class="vid-audio-box" id="vid-audio-box" hidden>
+          <p class="vid-audio-nome" id="vid-audio-nome">Nota de áudio</p>
+          <audio id="vid-audio-player" controls aria-label="Leitor de áudio"></audio>
+        </div>
         <div class="vid-demo-box" id="vid-demo-box" hidden>
           <canvas id="vid-demo-canvas" width="960" height="540" aria-label="Cena de vídeo de exemplo"></canvas>
           <div class="vid-demo-barra">
@@ -1266,17 +1673,17 @@
       </aside>
     </div>
 
-    <section class="vid-barra" aria-label="Controlos do overlay e sincronia">
+    <section class="vid-barra" aria-label="Controlos do overlay, áudio e gravação">
       <div class="vid-barra-grupo">
         <span class="vid-barra-rotulo" id="vid-nome">Nenhum filme aberto</span>
       </div>
       <div class="vid-barra-grupo" role="group" aria-label="Posição da janela">
         <span class="vid-lbl">Posição:</span>
-        <button type="button" class="vid-chip on" data-vid-pos="br" title="Canto inferior direito">↘ Dir</button>
-        <button type="button" class="vid-chip" data-vid-pos="bl" title="Canto inferior esquerdo">↙ Esq</button>
-        <button type="button" class="vid-chip" data-vid-pos="tr" title="Canto superior direito">↗ Sup</button>
-        <button type="button" class="vid-chip" data-vid-pos="tl" title="Canto superior esquerdo">↖ Sup</button>
-        <button type="button" class="vid-chip" data-vid-pos="lado" title="Colocar sinalizadora ao lado do vídeo">◫ Lado a lado</button>
+        <button type="button" class="vid-chip on" data-vid-pos="br">↘ Dir</button>
+        <button type="button" class="vid-chip" data-vid-pos="bl">↙ Esq</button>
+        <button type="button" class="vid-chip" data-vid-pos="tr">↗ Sup</button>
+        <button type="button" class="vid-chip" data-vid-pos="tl">↖ Sup</button>
+        <button type="button" class="vid-chip" data-vid-pos="lado">◫ Lado a lado</button>
       </div>
       <div class="vid-barra-grupo" role="group" aria-label="Tamanho da janela">
         <span class="vid-lbl">Tamanho:</span>
@@ -1290,18 +1697,21 @@
       </div>
       <div class="vid-barra-grupo" role="group" aria-label="Sincronia das legendas">
         <span class="vid-lbl">Sincronia:</span>
-        <button type="button" class="vid-chip" id="vid-sync-menos" title="Adiantar sinais 0,5s">−0,5s</button>
+        <button type="button" class="vid-chip" id="vid-sync-menos">−0,5s</button>
         <span class="vid-sync-val" id="vid-sync-val">+0,0s</span>
-        <button type="button" class="vid-chip" id="vid-sync-mais" title="Atrasar sinais 0,5s">+0,5s</button>
+        <button type="button" class="vid-chip" id="vid-sync-mais">+0,5s</button>
       </div>
       <div class="vid-barra-grupo">
         <button type="button" class="vid-chip on" id="vid-cc-toggle" aria-pressed="true">Legendas CC</button>
         <button type="button" class="vid-chip" id="vid-fullscreen">Ecrã inteiro c/ overlay</button>
+        <button type="button" class="vid-chip" id="vid-scan-btn" aria-pressed="false">Scan de texto no vídeo</button>
         <button type="button" class="vid-chip" id="vid-mic" aria-pressed="false">Ouvir áudio pelo microfone</button>
+        <button type="button" class="vid-chip" id="vid-extrair-audio" disabled>Extrair áudio (.wav)</button>
+        <button type="button" class="vid-chip" id="vid-gravar-boneco" disabled>Gravar vídeo com boneco (.webm)</button>
       </div>
     </section>
 
-    <section class="vid-painel-falas" aria-label="Falas do filme">
+    <section class="vid-painel-falas" aria-label="Falas do vídeo">
       <div class="vid-falas-topo">
         <div class="vid-falas-nav">
           <button class="bt" id="vid-prev" type="button" disabled>‹ Fala anterior</button>
@@ -1309,194 +1719,150 @@
           <span class="vid-contas" id="vid-contas">0 falas</span>
         </div>
         <div class="vid-falas-exp">
-          <input class="vid-busca" id="vid-busca" type="search" placeholder="Procurar fala no filme…" aria-label="Procurar fala no filme">
+          <input class="vid-busca" id="vid-busca" type="search" placeholder="Procurar fala…" aria-label="Procurar fala no vídeo">
           <button class="bt" id="vid-exportar" type="button" disabled>Exportar glosas (.txt)</button>
           <button class="bt" id="vid-exportar-srt" type="button" disabled>Exportar .srt</button>
         </div>
       </div>
       <ul class="vid-lista" id="vid-cues" aria-label="Lista de falas">
-        <li class="vid-vazio">Ainda sem legendas. Escolhe um filme com legendas (.srt/.vtt/.ass) ou experimenta o filme de exemplo.</li>
+        <li class="vid-vazio">Ainda sem falas. Escolhe um filme/áudio, cola um link do YouTube ou experimenta o filme de exemplo.</li>
       </ul>
     </section>
 
-    <section class="vid-ext-card" aria-label="Overlay noutros sites">
+    <section class="vid-ext-card" aria-label="Overlay noutros navegadores e telemóvel">
       <div class="vid-ext-info">
-        <h2>Queres usar o overlay no YouTube, Netflix ou noutros sites?</h2>
-        <p>Instala a extensão <strong>Agatha Signer</strong> para o Chrome: ela lê as legendas visíveis do vídeo no navegador e mostra a janela flutuante do Viva Surdo por cima de qualquer página.</p>
+        <h2>Queres traduzir vídeos no YouTube, Netflix, WhatsApp Web ou noutros browsers?</h2>
+        <p>Instala a extensão <strong>Agatha Signer</strong> (Chrome, Edge, Brave, Opera e Firefox) para abrir o overlay flutuante sobre qualquer página ou vídeo, clicar em textos como no VLibras ou ouvir áudios.</p>
       </div>
-      <a class="bt primario" href="extensao/agatha-signer.zip" download>Descarregar extensão Chrome (.zip)</a>
+      <a class="bt primario" href="extensao/agatha-signer.zip" download>Descarregar extensão (.zip)</a>
     </section>
 
     <details class="nota">
       <summary>O que esta página não faz</summary>
-      <p><strong>Transcrever o som de um vídeo sem legendas automaticamente:</strong> sem servidor externo não é possível processar o ficheiro de áudio inteiro; quando não tens ficheiro de legendas, podes ligar o botão «Ouvir áudio pelo microfone» (no Chrome/Edge) para captar as falas ao vivo.</p>
-      <p><strong>Ler legendas queimadas na imagem:</strong> texto gravado directamente nos pixéis do vídeo exige OCR por fotograma e não é lido aqui.</p>
+      <p><strong>Transcrever automaticamente um ficheiro de vídeo sem legendas:</strong> sem servidor pago por minuto de áudio, o ficheiro não é transcrito sozinho; usa as legendas do filme, o link do YouTube, o «Scan de texto no vídeo» ou liga «Ouvir áudio pelo microfone».</p>
       <p><strong>Traduzir para LGA:</strong> a glosa e as poses são material de estudo por validar — não substituem um intérprete surdo de Língua Gestual Angolana.</p>
     </details>`;
   }
 
-  /* ---------------- Ligar eventos ---------------- */
   function ligar() {
     ST.ativo = true;
     carregarPrefs();
     aplicarEstiloOverlay();
     ligarArrastoOverlay();
 
-    const files = $('#vid-files');
-    const pasta = $('#vid-pasta');
-    const subSo = $('#vid-sub-so');
-    if (files) files.addEventListener('change', (e) => { abrirFicheiros(e.target.files); e.target.value = ''; });
-    if (pasta) pasta.addEventListener('change', (e) => { abrirFicheiros(e.target.files); e.target.value = ''; });
-    if (subSo) subSo.addEventListener('change', (e) => {
-      const f = e.target.files && e.target.files[0];
-      e.target.value = '';
+    $('#vid-yt-btn')?.addEventListener('click', () => carregarYoutube());
+    $('#vid-yt-url')?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); carregarYoutube(); } });
+    $('#vid-ecra-btn')?.addEventListener('click', capturarEcraAoVivo);
+    $('#vid-scan-btn')?.addEventListener('click', alternarScan);
+    $('#vid-extrair-audio')?.addEventListener('click', extrairAudioWav);
+    $('#vid-gravar-boneco')?.addEventListener('click', iniciarGravacaoVideo);
+
+    $('#vid-files')?.addEventListener('change', (e) => { abrirFicheiros(e.target.files); e.target.value = ''; });
+    $('#vid-pasta')?.addEventListener('change', (e) => { abrirFicheiros(e.target.files); e.target.value = ''; });
+    $('#vid-sub-so')?.addEventListener('change', (e) => {
+      const f = e.target.files && e.target.files[0]; e.target.value = '';
       if (f) carregarLegendaSozinha(f);
     });
 
-    const dz = $('#vid-dropzone');
-    const palco = $('#vid-cinema-palco');
+    const dz = $('#vid-dropzone'), palco = $('#vid-cinema-palco');
     [dz, palco].forEach((alvo) => {
       if (!alvo) return;
       alvo.addEventListener('dragover', (e) => { e.preventDefault(); alvo.classList.add('arrastar'); });
       alvo.addEventListener('dragleave', () => alvo.classList.remove('arrastar'));
       alvo.addEventListener('drop', (e) => {
-        e.preventDefault();
-        alvo.classList.remove('arrastar');
+        e.preventDefault(); alvo.classList.remove('arrastar');
         if (e.dataTransfer && e.dataTransfer.files) abrirFicheiros(e.dataTransfer.files);
       });
     });
 
-    const btDemo = $('#vid-demo-btn');
-    const btDemo2 = $('#vid-demo-btn-2');
-    if (btDemo) btDemo.addEventListener('click', iniciarDemo);
-    if (btDemo2) btDemo2.addEventListener('click', iniciarDemo);
-    const btLimpar = $('#vid-limpar');
-    if (btLimpar) btLimpar.addEventListener('click', limparTudo);
+    $('#vid-demo-btn')?.addEventListener('click', () => iniciarDemo('basico'));
+    $('#vid-demo-btn-2')?.addEventListener('click', () => iniciarDemo('basico'));
+    $('#vid-billy-btn')?.addEventListener('click', () => iniciarDemo('billy'));
+    $('#vid-billy-btn-2')?.addEventListener('click', () => iniciarDemo('billy'));
+    $('#vid-limpar')?.addEventListener('click', limparTudo);
 
-    const demoPlay = $('#vid-demo-play');
-    const demoProg = $('#vid-demo-prog');
-    if (demoPlay) {
-      demoPlay.addEventListener('click', () => {
-        if (!ST.demo) return;
-        if (ST.demoT >= DEMO_DURACAO - 0.1) ST.demoT = 0;
-        ST.demoPlay = !ST.demoPlay;
-        demoPlay.textContent = ST.demoPlay ? '⏸ Pausar' : '▶ Reproduzir';
-      });
-    }
-    if (demoProg) {
-      demoProg.addEventListener('input', () => {
-        if (!ST.demo) return;
-        ST.demoT = (Number(demoProg.value) / 1000) * DEMO_DURACAO;
-        desenharCanvasDemo(ST.demoT);
-      });
-    }
+    const qStr = (global.location.hash || '').split('?')[1] || '';
+    const q = new URLSearchParams(qStr);
+    if (q.get('demo') === 'billy') iniciarDemo('billy');
+    else if (q.get('demo') === 'basico') iniciarDemo('basico');
+    else if (q.get('yt')) carregarYoutube(q.get('yt'), q.get('titulo') || '', q.get('resumo') || '');
+    else iniciarDemo('basico');
 
-    const player = $('#vid-player');
-    if (player) {
-      player.addEventListener('seeked', () => {
-        ST.atual = -1;
-        ST.cueSig = '';
+    $$('[data-vid-preset]').forEach((bt) => {
+      bt.addEventListener('click', () => {
+        const p = bt.dataset.vidPreset || '';
+        if (p === 'demo:billy') iniciarDemo('billy');
+        else if (p === 'demo:basico') iniciarDemo('basico');
+        else if (p.startsWith('yt:')) {
+          carregarYoutube(p.slice(3), bt.dataset.vidTitulo || '', bt.dataset.vidResumo || '');
+        }
       });
-    }
+    });
+
+    const demoPlay = $('#vid-demo-play'), demoProg = $('#vid-demo-prog');
+    demoPlay?.addEventListener('click', () => {
+      if (!ST.demo) return;
+      if (ST.demoT >= DEMO_DURACAO - 0.1) ST.demoT = 0;
+      ST.demoPlay = !ST.demoPlay;
+      demoPlay.textContent = ST.demoPlay ? '⏸ Pausar' : '▶ Reproduzir';
+    });
+    demoProg?.addEventListener('input', () => {
+      if (!ST.demo) return;
+      ST.demoT = (Number(demoProg.value) / 1000) * DEMO_DURACAO;
+      desenharCanvasDemo(ST.demoT);
+    });
+
+    $('#vid-player')?.addEventListener('seeked', () => { ST.atual = -1; ST.cueSig = ''; });
+    $('#vid-player')?.addEventListener('ended', () => { if (ST.gravando) pararGravacaoVideo(); });
 
     $$('[data-vid-pos]').forEach(b => b.addEventListener('click', () => {
-      ST.pos = b.dataset.vidPos;
-      ST.dragX = null;
-      ST.dragY = null;
-      aplicarEstiloOverlay();
-      guardarPrefs();
+      ST.pos = b.dataset.vidPos; ST.dragX = null; ST.dragY = null;
+      aplicarEstiloOverlay(); guardarPrefs();
       if (global.AVATAR && global.AVATAR.pronto) setTimeout(() => global.AVATAR.enquadrar('peito', 1.08), 80);
     }));
-
     $$('[data-vid-tam]').forEach(b => b.addEventListener('click', () => {
-      ST.tam = b.dataset.vidTam;
-      aplicarEstiloOverlay();
-      guardarPrefs();
+      ST.tam = b.dataset.vidTam; aplicarEstiloOverlay(); guardarPrefs();
     }));
-
-    const opac = $('#vid-opac');
-    if (opac) opac.addEventListener('input', () => {
-      ST.opac = Number(opac.value);
-      aplicarEstiloOverlay();
-      guardarPrefs();
+    $('#vid-opac')?.addEventListener('input', (e) => {
+      ST.opac = Number(e.target.value); aplicarEstiloOverlay(); guardarPrefs();
     });
-
-    const sMenos = $('#vid-sync-menos');
-    const sMais = $('#vid-sync-mais');
-    if (sMenos) sMenos.addEventListener('click', () => { ST.offset = Math.round((ST.offset - 0.5) * 10) / 10; ST.atual = -1; aplicarEstiloOverlay(); });
-    if (sMais) sMais.addEventListener('click', () => { ST.offset = Math.round((ST.offset + 0.5) * 10) / 10; ST.atual = -1; aplicarEstiloOverlay(); });
-
-    const ccToggle = $('#vid-cc-toggle');
-    if (ccToggle) ccToggle.addEventListener('click', () => {
-      ST.mostrarCC = !ST.mostrarCC;
-      aplicarEstiloOverlay();
-      guardarPrefs();
-    });
-
-    const fsBtn = $('#vid-fullscreen');
-    if (fsBtn) fsBtn.addEventListener('click', async () => {
+    $('#vid-sync-menos')?.addEventListener('click', () => { ST.offset = Math.round((ST.offset - 0.5) * 10) / 10; ST.atual = -1; aplicarEstiloOverlay(); });
+    $('#vid-sync-mais')?.addEventListener('click', () => { ST.offset = Math.round((ST.offset + 0.5) * 10) / 10; ST.atual = -1; aplicarEstiloOverlay(); });
+    $('#vid-cc-toggle')?.addEventListener('click', () => { ST.mostrarCC = !ST.mostrarCC; aplicarEstiloOverlay(); guardarPrefs(); });
+    $('#vid-fullscreen')?.addEventListener('click', async () => {
       const box = $('#vid-cinema-palco');
       if (!box) return;
-      try {
-        if (document.fullscreenElement) await document.exitFullscreen();
-        else await box.requestFullscreen();
-      } catch (e) {
-        box.classList.toggle('cheio');
-      }
+      try { if (document.fullscreenElement) await document.exitFullscreen(); else await box.requestFullscreen(); }
+      catch (e) { box.classList.toggle('cheio'); }
     });
+    $('#vid-ov-ocultar')?.addEventListener('click', () => { ST.oculto = true; aplicarEstiloOverlay(); });
+    $('#vid-reabrir-ov')?.addEventListener('click', () => { ST.oculto = false; aplicarEstiloOverlay(); });
+    $('#vid-mic')?.addEventListener('click', alternarMic);
+    $('#vid-prev')?.addEventListener('click', () => irParaFala(ST.atual <= 0 ? 0 : ST.atual - 1));
+    $('#vid-next')?.addEventListener('click', () => irParaFala(ST.atual + 1));
+    $('#vid-cues')?.addEventListener('click', (e) => { const b = e.target.closest('[data-fala]'); if (b) irParaFala(Number(b.dataset.fala)); });
+    $('#vid-busca')?.addEventListener('input', (e) => { ST.filtro = e.target.value; pintarListaFalas(); });
 
-    const ovOcultar = $('#vid-ov-ocultar');
-    const ovReabrir = $('#vid-reabrir-ov');
-    if (ovOcultar) ovOcultar.addEventListener('click', () => { ST.oculto = true; aplicarEstiloOverlay(); });
-    if (ovReabrir) ovReabrir.addEventListener('click', () => { ST.oculto = false; aplicarEstiloOverlay(); });
-
-    const micBtn = $('#vid-mic');
-    if (micBtn) micBtn.addEventListener('click', alternarMic);
-
-    const prev = $('#vid-prev');
-    const next = $('#vid-next');
-    if (prev) prev.addEventListener('click', () => irParaFala(ST.atual <= 0 ? 0 : ST.atual - 1));
-    if (next) next.addEventListener('click', () => irParaFala(ST.atual + 1));
-
-    const cuesUl = $('#vid-cues');
-    if (cuesUl) cuesUl.addEventListener('click', (e) => {
-      const b = e.target.closest('[data-fala]');
-      if (b) irParaFala(Number(b.dataset.fala));
-    });
-
-    const busca = $('#vid-busca');
-    if (busca) busca.addEventListener('input', () => { ST.filtro = busca.value; pintarListaFalas(); });
-
-    const expTxt = $('#vid-exportar');
-    if (expTxt) expTxt.addEventListener('click', () => {
+    $('#vid-exportar')?.addEventListener('click', () => {
       if (!ST.cues.length) return;
       const b = bridge();
-      const linhas = [
-        'VIVA SURDO — GLOSA DE VÍDEO FALA A FALA',
-        'Vídeo: ' + (ST.videoNome || '—') + ' · Legendas: ' + (ST.legendaNome || '—'),
-        'Gerado em ' + new Date().toISOString() + ' · ' + ST.cues.length + ' falas',
-        '',
-      ];
+      const linhas = ['VIVA SURDO — GLOSA DE VÍDEO FALA A FALA', 'Vídeo: ' + (ST.videoNome || '—'), ''];
       ST.cues.forEach((c, i) => {
         const res = b.analisarEmBeats ? b.analisarEmBeats(c.texto) : { frases: [] };
         const glosa = res.frases && res.frases[0] && global.glosaTexto ? global.glosaTexto(res.frases[0]) : '—';
         linhas.push(String(i + 1).padStart(3, '0') + ' [' + fmtTempo(c.ini) + ' → ' + fmtTempo(c.fim) + '] ' + c.texto);
         linhas.push('    GLOSA: ' + glosa);
       });
-      baixar('vivasurdo-glosa-' + (baseNome(ST.videoNome || ST.legendaNome) || 'video') + '.txt',
-        linhas.join('\n') + '\n', 'text/plain;charset=utf-8');
+      baixar('vivasurdo-glosa-' + (baseNome(ST.videoNome) || 'video') + '.txt', linhas.join('\n') + '\n', 'text/plain;charset=utf-8');
     });
 
-    const expSrt = $('#vid-exportar-srt');
-    if (expSrt) expSrt.addEventListener('click', () => {
+    $('#vid-exportar-srt')?.addEventListener('click', () => {
       if (!ST.cues.length) return;
-      const srt = ST.cues.map((c, i) =>
-        (i + 1) + '\n' + fmtSrt(c.ini) + ' --> ' + fmtSrt(c.fim) + '\n' + c.texto + '\n'
-      ).join('\n');
-      baixar('vivasurdo-' + (baseNome(ST.videoNome || ST.legendaNome) || 'legendas') + '.srt',
-        srt, 'text/plain;charset=utf-8');
+      const srt = ST.cues.map((c, i) => (i + 1) + '\n' + fmtSrt(c.ini) + ' --> ' + fmtSrt(c.fim) + '\n' + c.texto + '\n').join('\n');
+      baixar('vivasurdo-' + (baseNome(ST.videoNome) || 'legendas') + '.srt', srt, 'text/plain;charset=utf-8');
     });
 
+    global.addEventListener('message', onYoutubeMessage);
     document.addEventListener('keydown', onKey);
   }
 
@@ -1504,7 +1870,7 @@
     if (!ST.ativo || e.ctrlKey || e.metaKey || e.altKey) return;
     const tag = document.activeElement ? document.activeElement.tagName : '';
     if (tag === 'INPUT' || tag === 'TEXTAREA' || document.activeElement?.isContentEditable) return;
-    if ((e.key === 'o' || e.key === 'O') && !$('#vid-dropzone')?.hidden === false) {
+    if ((e.key === 'o' || e.key === 'O') && $('#vid-cinema-palco') && !$('#vid-cinema-palco').hidden) {
       e.preventDefault();
       ST.oculto = !ST.oculto;
       aplicarEstiloOverlay();
@@ -1514,17 +1880,10 @@
   function desmontar() {
     if (!ST.ativo) return;
     ST.ativo = false;
+    global.removeEventListener('message', onYoutubeMessage);
     document.removeEventListener('keydown', onKey);
     if (ST.raf) { cancelAnimationFrame(ST.raf); ST.raf = 0; }
-    pararDemo();
-    pararMic();
-    if (ST.limparTrack) { ST.limparTrack(); ST.limparTrack = null; }
-    if (ST.url) { try { URL.revokeObjectURL(ST.url); } catch (e) { /* ok */ } ST.url = ''; }
-    const player = $('#vid-player');
-    if (player) { try { player.pause(); } catch (e) { /* ok */ } player.removeAttribute('src'); }
-    ST.cues = [];
-    ST.atual = -1;
-    ST.cueSig = '';
+    limparMidiaInterna();
     const b = bridge();
     if (b.devolverAvatar) b.devolverAvatar();
   }
@@ -1535,8 +1894,8 @@
     desmontar,
     pararVideo: () => {
       ST.demoPlay = false;
-      const p = $('#vid-player');
-      if (p) try { p.pause(); } catch (e) { /* ok */ }
+      const p = $('#vid-player'); if (p) try { p.pause(); } catch (e) { /* ok */ }
+      const a = $('#vid-audio-player'); if (a) try { a.pause(); } catch (e) { /* ok */ }
     },
   };
 })(window);
