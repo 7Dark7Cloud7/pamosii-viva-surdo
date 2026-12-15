@@ -498,40 +498,63 @@
     return -1;
   }
 
-  function prepararCueNoOverlay(cue) {
+  const POSE_CACHE = new Map();
+
+  function compilarCue(cue) {
     const b = bridge();
-    if (!cue || !b.analisarEmBeats) {
+    if (!cue || !b.analisarEmBeats) return null;
+    const key = cue.ini + ':' + cue.fim + ':' + cue.texto;
+    if (POSE_CACHE.has(key)) return POSE_CACHE.get(key);
+
+    const res = b.analisarEmBeats(cue.texto);
+    const beatsRaw = res && res.beats ? res.beats : [];
+    const cueDurMs = Math.max(1200, (cue.fim - cue.ini) * 1000);
+    const brutoMs = beatsRaw.reduce((s, x) => s + (x.dur || 600), 0);
+    const fatorPacing = brutoMs > cueDurMs ? Math.max(0.55, cueDurMs / brutoMs) : 1;
+    const beats = beatsRaw.map(x => Object.assign({}, x, { dur: Math.max(110, Math.round((x.dur || 600) * fatorPacing)) }));
+
+    let passos = [], inicio = [], total = 0, poses = null;
+    if (global.AVATAR && global.AVATAR.pronto && global.SINAL3D && beats.length) {
+      passos = global.SINAL3D.sequencia(beats);
+      passos.forEach((p) => {
+        if (inicio[p.beat] === undefined) inicio[p.beat] = total;
+        total += p.dur;
+      });
+      poses = passos.length ? global.AVATAR.prepararPoses(passos) : [];
+    }
+    const item = { beats, passos, inicio, total, poses, fatorPacing };
+    if (POSE_CACHE.size > 40) POSE_CACHE.delete(POSE_CACHE.keys().next().value);
+    POSE_CACHE.set(key, item);
+    return item;
+  }
+
+  function preAquecerProximasPoses(idxAtual) {
+    if (!(global.AVATAR && global.AVATAR.pronto)) return;
+    const agendar = global.requestIdleCallback || ((fn) => setTimeout(fn, 24));
+    [idxAtual + 1, idxAtual + 2, idxAtual + 3].forEach((i) => {
+      if (i >= 0 && i < ST.cues.length) {
+        const c = ST.cues[i];
+        agendar(() => { if (ST.ativo) compilarCue(c); });
+      }
+    });
+  }
+
+  function prepararCueNoOverlay(cue) {
+    const comp = compilarCue(cue);
+    if (!comp) {
       ST.beats = []; ST.passos = []; ST.poses = null; ST.inicio = []; ST.total = 0;
       ST.svgBeats = [];
       if (global.AVATAR && global.AVATAR.pronto) global.AVATAR.pousar();
       pintarOverlayUI(-1);
       return;
     }
-    const res = b.analisarEmBeats(cue.texto);
-    const beats = res && res.beats ? res.beats : [];
-    const janelaMs = Math.max(450, (cue.fim - cue.ini) * 1000);
-    const somaBase = beats.reduce((n, x) => n + (x.dur || 600), 0) || 1;
-    const fator = Math.min(1.45, Math.max(0.32, (janelaMs * 0.92) / somaBase));
-    const cueDurMs = Math.max(1200, (cue.fim - cue.ini) * 1000);
-    const brutoMs = beats.reduce((s, x) => s + (x.dur || 600), 0);
-    const fatorPacing = brutoMs > cueDurMs ? Math.max(0.55, cueDurMs / brutoMs) : 1;
-    ST.cueFator = fatorPacing;
-    ST.beats = beats.map(x => Object.assign({}, x, { dur: Math.max(110, Math.round((x.dur || 600) * fatorPacing)) }));
-    ST.svgBeats = ST.beats;
-
-    if (global.AVATAR && global.AVATAR.pronto && global.SINAL3D && ST.beats.length) {
-      ST.passos = global.SINAL3D.sequencia(ST.beats);
-      ST.inicio = [];
-      let acc = 0;
-      ST.passos.forEach((p) => {
-        if (ST.inicio[p.beat] === undefined) ST.inicio[p.beat] = acc;
-        acc += p.dur;
-      });
-      ST.total = acc;
-      ST.poses = ST.passos.length ? global.AVATAR.prepararPoses(ST.passos) : [];
-    } else {
-      ST.passos = []; ST.poses = null; ST.inicio = []; ST.total = 0;
-    }
+    ST.cueFator = comp.fatorPacing;
+    ST.beats = comp.beats;
+    ST.svgBeats = comp.beats;
+    ST.passos = comp.passos;
+    ST.inicio = comp.inicio;
+    ST.total = comp.total;
+    ST.poses = comp.poses;
     const glEl = $('#vid-ov-glosa');
     if (glEl) {
       const rotulos = [];
@@ -539,6 +562,7 @@
       glEl.textContent = rotulos.slice(0, 6).join(' · ') || '—';
     }
     pintarOverlayUI(0);
+    if (ST.atual >= 0) preAquecerProximasPoses(ST.atual);
   }
 
   function repousoCena() {
@@ -1503,6 +1527,7 @@
     const next = $('#vid-next');
     const wavBtn = $('#vid-extrair-audio');
     const recBtn = $('#vid-gravar-boneco');
+    const trBtn = $('#vid-transcrever-btn');
     if (!lista) return;
 
     if (expTxt) expTxt.disabled = !ST.cues.length;
@@ -1511,6 +1536,7 @@
     if (next) next.disabled = !ST.cues.length;
     if (wavBtn) wavBtn.disabled = !ST.video;
     if (recBtn) recBtn.disabled = !ST.video && !ST.demo && !ST.ecraStream;
+    if (trBtn) trBtn.disabled = !ST.video && !ST.audioFich;
 
     if (!ST.cues.length) {
       lista.innerHTML = '<li class="vid-vazio">Ainda sem falas. Escolhe um filme/áudio, cola um link do YouTube ou experimenta o filme de exemplo.</li>';
@@ -2075,6 +2101,7 @@
         <button type="button" class="vid-chip" id="vid-fullscreen">Ecrã inteiro c/ overlay</button>
         <button type="button" class="vid-chip" id="vid-scan-btn" aria-pressed="false">Scan de texto</button>
         <button type="button" class="vid-chip" id="vid-mic" aria-pressed="false">Microfone</button>
+        <button type="button" class="vid-chip" id="vid-transcrever-btn" disabled>Transcrever áudio (API)</button>
         <button type="button" class="vid-chip" id="vid-extrair-audio" disabled>Extrair áudio (.wav)</button>
         <button type="button" class="vid-chip" id="vid-gravar-boneco" disabled>Gravar com boneco (.webm)</button>
         <button type="button" class="vid-chip" id="vid-limpar" hidden>Fechar vídeo</button>
@@ -2173,6 +2200,129 @@
     $('#vid-yt-url')?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); carregarLink(); } });
     $('#vid-ecra-btn')?.addEventListener('click', capturarEcraAoVivo);
     $('#vid-scan-btn')?.addEventListener('click', alternarScan);
+    $('#vid-transcrever-btn')?.addEventListener('click', async () => {
+      const fich = ST.audioFich || ST.video;
+      if (!fich) return;
+      const bt = $('#vid-transcrever-btn');
+      if (bt) { bt.disabled = true; bt.textContent = 'A processar…'; }
+      const bytesToBase64 = (u8) => {
+        let bin = '';
+        for (let i = 0; i < u8.length; i += 8192) bin += String.fromCharCode(...u8.subarray(i, i + 8192));
+        return btoa(bin);
+      };
+      const wavMono16k = (samples, sr) => {
+        const bytes = 44 + samples.length * 2;
+        const ab = new ArrayBuffer(bytes);
+        const v = new DataView(ab);
+        const txt = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+        txt(0, 'RIFF'); v.setUint32(4, bytes - 8, true); txt(8, 'WAVE'); txt(12, 'fmt ');
+        v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+        v.setUint32(24, sr, true); v.setUint32(28, sr * 2, true);
+        v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+        txt(36, 'data'); v.setUint32(40, samples.length * 2, true);
+        let o = 44;
+        for (let i = 0; i < samples.length; i++, o += 2) {
+          const s = Math.max(-1, Math.min(1, samples[i]));
+          v.setInt16(o, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
+        }
+        return new Uint8Array(ab);
+      };
+
+      try {
+        if (fich.size <= 3000000) {
+          setStatus('A enviar áudio para transcrição automática…');
+          const b64 = bytesToBase64(new Uint8Array(await fich.arrayBuffer()));
+          const r = await fetch('api/transcrever', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ audioBase64: b64, mime: fich.type || 'audio/ogg', nome: fich.name }),
+          });
+          const d = await r.json();
+          if (r.status === 503 && d && d.motivo === 'sem_chave') {
+            setStatus('Falta configurar GROQ_API_KEY, OPENAI_API_KEY, DEEPGRAM_API_KEY ou GEMINI_API_KEY no servidor. Podes usar «Microfone» ou «Colar texto» já sem chave.', true);
+            return;
+          }
+          if (!r.ok || !d || !d.ok || !Array.isArray(d.cues) || !d.cues.length) {
+            setStatus((d && d.motivo) || 'Não foi possível transcrever este áudio.', true);
+            return;
+          }
+          ST.cues = d.cues.slice(0, MAX_FALAS);
+          ST.atual = -1; ST.cueSig = '';
+          pintarListaFalas();
+          irParaFala(0);
+          setStatus('Transcrição concluída (' + (d.motor || 'API') + '): ' + ST.cues.length + ' falas sincronizadas!');
+          return;
+        }
+
+        /* Filmes e vídeos longos (> 3 MB): reamostra para 16 kHz mono WAV e processa em
+           blocos de 50s antes do Play para não lagar e ficar 100% sincronizado. */
+        const AC = global.AudioContext || global.webkitAudioContext;
+        const OAC = global.OfflineAudioContext || global.webkitOfflineAudioContext;
+        if (!AC || !OAC) {
+          setStatus('Este browser não suporta pré-processamento de áudio longo. Usa um .srt ou «Microfone».', true);
+          return;
+        }
+        setStatus('A extrair banda sonora (16 kHz mono) para pré-transcrição sem lag…');
+        const ctx = new AC();
+        let decoded;
+        try { decoded = await ctx.decodeAudioData(await fich.arrayBuffer()); }
+        finally { try { ctx.close(); } catch (e) {} }
+
+        const sr = 16000;
+        const off = new OAC(1, Math.ceil(decoded.duration * sr), sr);
+        const src = off.createBufferSource();
+        src.buffer = decoded;
+        src.connect(off.destination);
+        src.start(0);
+        const monoBuf = await off.startRendering();
+        const pcm = monoBuf.getChannelData(0);
+
+        const blocoSeg = 50;
+        const blocoSamples = blocoSeg * sr;
+        const totalBlocos = Math.ceil(pcm.length / blocoSamples);
+        const todasFalas = [];
+
+        for (let bIdx = 0; bIdx < totalBlocos; bIdx++) {
+          if (!ST.ativo) return;
+          const iniSample = bIdx * blocoSamples;
+          const fimSample = Math.min(pcm.length, iniSample + blocoSamples);
+          const iniSeg = iniSample / sr;
+          setStatus('A pré-transcrever filme: bloco ' + (bIdx + 1) + ' de ' + totalBlocos + ' (' + fmtTempo(iniSeg) + ')…');
+          const wavU8 = wavMono16k(pcm.subarray(iniSample, fimSample), sr);
+          const r = await fetch('api/transcrever', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ audioBase64: bytesToBase64(wavU8), mime: 'audio/wav', nome: 'bloco-' + bIdx + '.wav' }),
+          });
+          const d = await r.json();
+          if (r.status === 503 && d && d.motivo === 'sem_chave') {
+            setStatus('Falta configurar GROQ_API_KEY, OPENAI_API_KEY, DEEPGRAM_API_KEY ou GEMINI_API_KEY no servidor para pré-transcrever filmes longos.', true);
+            return;
+          }
+          if (r.ok && d && d.ok && Array.isArray(d.cues)) {
+            d.cues.forEach((c) => {
+              if (todasFalas.length < MAX_FALAS) {
+                todasFalas.push({ ini: c.ini + iniSeg, fim: c.fim + iniSeg, texto: c.texto });
+              }
+            });
+          }
+        }
+
+        if (!todasFalas.length) {
+          setStatus('Nenhuma fala detectada no áudio do filme.', true);
+          return;
+        }
+        ST.cues = todasFalas;
+        ST.atual = -1; ST.cueSig = '';
+        pintarListaFalas();
+        irParaFala(0);
+        setStatus('Filme pré-transcrito (' + ST.cues.length + ' falas sincronizadas)! Carrega em ▶ para ver sem lag.');
+      } catch (e) {
+        setStatus('Erro ao pré-transcrever o vídeo: ' + (e.message || 'verifica a ligação'), true);
+      } finally {
+        if (bt) { bt.disabled = !ST.video && !ST.audioFich; bt.textContent = 'Transcrever áudio (API)'; }
+      }
+    });
     $('#vid-extrair-audio')?.addEventListener('click', extrairAudioWav);
     $('#vid-gravar-boneco')?.addEventListener('click', iniciarGravacaoVideo);
 

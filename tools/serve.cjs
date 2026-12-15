@@ -5,6 +5,7 @@ const path = require('path');
 const root = path.join(__dirname, '..', 'app');
 const ytHandler = require(path.join(root, 'api', 'youtube.js'));
 const ocrHandler = require(path.join(root, 'api', 'ocr.js'));
+const trHandler = require(path.join(root, 'api', 'transcrever.js'));
 
 const tipos = {
   '.html': 'text/html; charset=utf-8',
@@ -24,6 +25,7 @@ http.createServer((req, res) => {
   const url = new URL(req.url, 'http://localhost');
   if (url.pathname === '/api/youtube') return ytHandler(req, res);
   if (url.pathname === '/api/ocr') return ocrHandler(req, res);
+  if (url.pathname === '/api/transcrever') return trHandler(req, res);
 
   let p = decodeURIComponent(url.pathname);
   if (p === '/') p = '/index.html';

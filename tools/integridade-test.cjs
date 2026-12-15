@@ -484,7 +484,7 @@ if (/getUserMedia|MediaRecorder|AudioContext/.test(semComApp) || /sendBeacon|XML
   falhas.push('app.js ou video.js violou regras de captura/rede.');
 }
 const chamadasVideo = [...semComentarios(videoJs).matchAll(/\bfetch\(\s*(['"`])([^'"`]+)\1/g)].map(m => m[2]);
-const estranhasVideo = chamadasVideo.filter(u => !u.startsWith('api/youtube') && u !== 'api/ocr');
+const estranhasVideo = chamadasVideo.filter(u => !u.startsWith('api/youtube') && u !== 'api/ocr' && u !== 'api/transcrever');
 if (estranhasVideo.length) falhas.push('video.js faz fetch fora de api/youtube ou api/ocr: ' + estranhasVideo.join(', '));
 if (!/SpeechRecognition/.test(semComentarios(aoVivo))) {
   falhas.push('aoVivo.js perdeu o reconhecimento de fala.');

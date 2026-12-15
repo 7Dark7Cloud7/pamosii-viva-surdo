@@ -4,7 +4,7 @@
    O motor 3D e o modelo GLB (modelo-3d-v2) são guardados sob demanda quando
    usados e mantêm-se entre actualizações para não gastar megas repetidos. */
 
-const VERSAO = 'vs145';
+const VERSAO = 'vs146';
 const CASULO = 'casulo-' + VERSAO;
 const CACHE_MODELO = 'modelo-3d-v5';
 

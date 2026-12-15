@@ -31,7 +31,8 @@ async function handler(req, res) {
     return;
   }
   const chave = process.env.OPENROUTER_API_KEY;
-  if (!chave) {
+  const gemKey = process.env.GEMINI_API_KEY;
+  if (!chave && !gemKey) {
     res.statusCode = 503;
     res.end(JSON.stringify({ ok: false, motivo: 'sem_chave' }));
     return;
@@ -45,7 +46,8 @@ async function handler(req, res) {
   }
 
   const imagem = String(body.imagem || '');
-  if (!/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(imagem) || imagem.length > MAX_BYTES) {
+  const mImg = imagem.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/);
+  if (!mImg || imagem.length > MAX_BYTES) {
     res.statusCode = 400;
     res.end(JSON.stringify({ ok: false, motivo: 'Imagem inválida.' }));
     return;
@@ -54,33 +56,57 @@ async function handler(req, res) {
   const ctrl = new AbortController();
   const relogio = setTimeout(() => ctrl.abort(), TEMPO_LIMITE);
   try {
-    const r = await fetch(URL, {
-      method: 'POST',
-      headers: {
-        authorization: 'Bearer ' + chave,
-        'content-type': 'application/json',
-      },
-      body: JSON.stringify({
-        model: process.env.OPENROUTER_VISION_MODEL || 'google/gemini-2.0-flash-001',
-        temperature: 0,
-        max_tokens: 90,
-        messages: [{
-          role: 'user',
-          content: [
-            { type: 'text', text: 'Transcreve APENAS a legenda ou texto visível nesta imagem de vídeo. Se não houver texto legível, responde exactamente VAZIO.' },
-            { type: 'image_url', image_url: { url: imagem } },
-          ],
-        }],
-      }),
-      signal: ctrl.signal,
-    });
-    if (!r.ok) {
-      res.statusCode = 502;
-      res.end(JSON.stringify({ ok: false, motivo: 'Erro no modelo OCR (' + r.status + ').' }));
-      return;
+    let txt = '';
+    if (chave) {
+      const r = await fetch(URL, {
+        method: 'POST',
+        headers: {
+          authorization: 'Bearer ' + chave,
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({
+          model: process.env.OPENROUTER_VISION_MODEL || 'google/gemini-2.0-flash-001',
+          temperature: 0,
+          max_tokens: 90,
+          messages: [{
+            role: 'user',
+            content: [
+              { type: 'text', text: 'Transcreve APENAS a legenda ou texto visível nesta imagem de vídeo. Se não houver texto legível, responde exactamente VAZIO.' },
+              { type: 'image_url', image_url: { url: imagem } },
+            ],
+          }],
+        }),
+        signal: ctrl.signal,
+      });
+      if (!r.ok) {
+        res.statusCode = 502;
+        res.end(JSON.stringify({ ok: false, motivo: 'Erro no modelo OCR (' + r.status + ').' }));
+        return;
+      }
+      const dados = await r.json();
+      txt = (((dados.choices || [])[0] || {}).message || {}).content || '';
+    } else {
+      const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=' + encodeURIComponent(gemKey), {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{
+            parts: [
+              { text: 'Transcreve APENAS a legenda ou texto visível nesta imagem de vídeo. Se não houver texto legível, responde exactamente VAZIO.' },
+              { inline_data: { mime_type: mImg[1], data: mImg[2] } },
+            ],
+          }],
+        }),
+        signal: ctrl.signal,
+      });
+      if (!r.ok) {
+        res.statusCode = 502;
+        res.end(JSON.stringify({ ok: false, motivo: 'Erro no Gemini OCR (' + r.status + ').' }));
+        return;
+      }
+      const dados = await r.json();
+      txt = dados?.candidates?.[0]?.content?.parts?.[0]?.text || '';
     }
-    const dados = await r.json();
-    const txt = (((dados.choices || [])[0] || {}).message || {}).content || '';
     const limpo = String(txt).replace(/\s+/g, ' ').trim();
     const texto = /^VAZIO$/i.test(limpo) ? '' : limpo;
     res.statusCode = 200;
