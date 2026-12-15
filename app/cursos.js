@@ -231,6 +231,44 @@
       '&resumo=' + encodeURIComponent(c.resumo || '');
   }
 
+  const THUMB_CACHE = {};
+  function gerarFrameThumb(id, titulo, corA, corB, badge) {
+    if (THUMB_CACHE[id]) return THUMB_CACHE[id];
+    try {
+      const c = document.createElement('canvas');
+      c.width = 480; c.height = 270;
+      const ctx = c.getContext('2d');
+      const g = ctx.createLinearGradient(0, 0, 480, 270);
+      g.addColorStop(0, corA); g.addColorStop(1, corB);
+      ctx.fillStyle = g; ctx.fillRect(0, 0, 480, 270);
+      ctx.fillStyle = 'rgba(255,255,255,0.08)';
+      ctx.beginPath(); ctx.arc(410, 55, 110, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(70, 240, 90, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(15,23,42,0.72)';
+      ctx.fillRect(24, 24, 154, 28);
+      ctx.fillStyle = '#E0F2FE';
+      ctx.font = 'bold 13px system-ui, sans-serif';
+      ctx.fillText(badge, 34, 43);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = 'bold 22px system-ui, sans-serif';
+      ctx.fillText(String(titulo).slice(0, 30), 24, 152);
+      ctx.fillStyle = 'rgba(255,255,255,0.82)';
+      ctx.font = '600 14px system-ui, sans-serif';
+      ctx.fillText('Língua Gestual · Legendado + Intérprete 3D', 24, 182);
+      ctx.fillStyle = 'rgba(15,23,42,0.55)';
+      ctx.fillRect(24, 212, 432, 34);
+      ctx.fillStyle = '#93C5FD';
+      ctx.fillRect(24, 212, 180, 4);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = '600 13px system-ui, sans-serif';
+      ctx.fillText('“Bom dia! Hoje vamos aprender com sinais…”', 34, 234);
+      THUMB_CACHE[id] = c.toDataURL('image/jpeg', 0.85);
+      return THUMB_CACHE[id];
+    } catch (e) {
+      return '';
+    }
+  }
+
   function renderCartoes() {
     const q = PESQUISA.trim().toLowerCase();
     const lista = todosCursos().filter(c => {
@@ -243,9 +281,16 @@
     const conc = new Set(feitos());
     return lista.map((c) => {
       const ok = conc.has(c.id);
-      const capa = c.yt
-        ? `<div class="curso-capa"><img src="https://i.ytimg.com/vi/${esc(c.yt)}/mqdefault.jpg" alt="" loading="lazy"><span class="curso-play-selo" aria-hidden="true">▶</span></div>`
-        : `<div class="curso-capa curso-capa-demo cor-${esc(c.cor)}"><span class="curso-demo-ico" aria-hidden="true">🤟</span><span class="curso-play-selo" aria-hidden="true">▶</span></div>`;
+      const src = c.yt
+        ? 'https://i.ytimg.com/vi/' + esc(c.yt) + '/hqdefault.jpg'
+        : gerarFrameThumb(
+            c.id,
+            c.id === 'demo-billy' ? 'Billy Graham — Fé e Esperança' : 'Vídeo Básico — Dia a dia',
+            c.id === 'demo-billy' ? '#1E1B4B' : '#0F294A',
+            c.id === 'demo-billy' ? '#4C1D95' : '#1D5CD6',
+            c.id === 'demo-billy' ? 'PREGAÇÃO · 0 MB' : 'LGA BÁSICO · 0 MB'
+          );
+      const capa = `<div class="curso-capa"><img src="${src}" alt="" loading="lazy"><span class="curso-play-selo" aria-hidden="true">▶</span></div>`;
       return `
       <article class="curso-card cor-${esc(c.cor)}${ok ? ' feito' : ''}">
         ${capa}

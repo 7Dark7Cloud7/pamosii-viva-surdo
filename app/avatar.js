@@ -132,11 +132,12 @@
     cena = new THREE.Scene();
     cam = new THREE.PerspectiveCamera(o.fov || 30, (el.clientWidth || 16) / (el.clientHeight || 9), 0.05, 30);
 
-    /* Estúdio suave e acolhedor: luz difusa limpa para valorizar rosto e mãos. */
-    cena.add(new THREE.HemisphereLight(0xeef4ff, 0x3b2c22, 0.50));
-    const sol = new THREE.DirectionalLight(0xfff7ed, 0.96);
-    sol.position.set(-1.5, 2.7, 2.6);
-    sol.target.position.set(0, 1.32, 0);
+    /* Palco escuro: o recorte frio separa o cabelo e os ombros do fundo, e é a
+       luz que revela o brilho da pele e do tecido através do ambiente IBL. */
+    cena.add(new THREE.HemisphereLight(0xcfe4dd, 0x2b1e17, 0.24));
+    const sol = new THREE.DirectionalLight(0xfff6ea, 1.25);
+    sol.position.set(-1.7, 2.9, 2.5);
+    sol.target.position.set(0, 1.25, 0);
     sol.castShadow = true;
     sol.shadow.mapSize.set(1024, 1024);
     sol.shadow.camera.left = -1.2;
@@ -145,24 +146,28 @@
     sol.shadow.camera.bottom = -1.3;
     sol.shadow.camera.near = 0.5;
     sol.shadow.camera.far = 9;
-    sol.shadow.bias = -0.0008;
-    sol.shadow.normalBias = 0.025;
+    sol.shadow.bias = -0.0004;
+    sol.shadow.normalBias = 0.02;
     cena.add(sol, sol.target);
-    const recorte = new THREE.DirectionalLight(0xe8f4ff, 0.85);
+    const recorte = new THREE.DirectionalLight(0xe6f6ff, 1.15);
     recorte.position.set(1.3, 2.4, -2.3);
     cena.add(recorte);
-    const recorteB = new THREE.DirectionalLight(0xe8f4ff, 0.50);
+    /* Segundo recorte, mais fraco, do outro lado: com um só, o lado esquerdo do
+       cabelo e do ombro perdia a aresta e colava ao fundo. */
+    const recorteB = new THREE.DirectionalLight(0xe6f6ff, 0.62);
     recorteB.position.set(-1.4, 2.1, -2.3);
     cena.add(recorteB);
-    const enchimento = new THREE.DirectionalLight(0xf3f7ff, 0.42);
-    enchimento.position.set(2.0, 1.2, 2.0);
+    const enchimento = new THREE.DirectionalLight(0xdfeaff, 0.22);
+    enchimento.position.set(2.1, 1.1, 1.9);
     cena.add(enchimento);
-    const rosto = new THREE.DirectionalLight(0xfff5e8, 0.48);
-    rosto.position.set(0.4, 1.68, 2.3);
-    rosto.target.position.set(0, 1.56, 0);
+    const rosto = new THREE.DirectionalLight(0xfff4e6, 0.28);
+    rosto.position.set(0.6, 1.70, 2.2);
+    rosto.target.position.set(0, 1.6, 0);
     cena.add(rosto, rosto.target);
-    const baixo = new THREE.DirectionalLight(0xffdec4, 0.24);
-    baixo.position.set(0, -0.5, 1.7);
+    /* Luz de baixo, quente e fraca: sem ela a pele escura fica com as órbitas
+       e o queixo a preto chapado. */
+    const baixo = new THREE.DirectionalLight(0xffd8b8, 0.18);
+    baixo.position.set(0, -0.6, 1.6);
     cena.add(baixo);
 
     montarAmbiente();
@@ -171,7 +176,7 @@
     global.addEventListener('resize', redim);
 
     carregando = new Promise((ok, falha) => {
-      new THREE.GLTFLoader().load('assets/agatha-lady.glb?v=vs143', (g) => {
+      new THREE.GLTFLoader().load('assets/agatha-mpfb-rig.glb?v=vs145', (g) => {
         montarModelo(g.scene);
         requestAnimationFrame(quadro);
         ok(API);
@@ -183,6 +188,9 @@
   function montarModelo(raiz) {
     modelo = raiz;
     cena.add(modelo);
+    /* O export deixou um Icosphere de raio 1 sem material em volta dos pés.
+       Não aparece, mas esticava a caixa do modelo de 1,80 m para 2,78 m e a
+       câmara enquadrava pela caixa — daí a figura pequena no palco. */
     const sobras = [];
     modelo.traverse((o) => {
       if (o.isBone) ossos[o.name] = o;
@@ -196,35 +204,15 @@
         o.castShadow = true;
         o.receiveShadow = true;
         const mats = Array.isArray(o.material) ? o.material : [o.material];
-        mats.forEach((m) => { if (m && m.map) m.map.encoding = THREE.sRGBEncoding; });
+        mats.forEach((m) => { if (m.map) m.map.encoding = THREE.sRGBEncoding; });
       }
     });
     sobras.forEach((o) => o.parent.remove(o));
     modelo.updateMatrixWorld(true);
-
-    /* VRM 0.x vem virado para -Z: se o braço esquerdo estiver à esquerda do ecrã (-X),
-       rodamos 180° em Y para a sinalizadora ficar sempre de frente para a câmara (+Z). */
-    const bL = ossos['J_Bip_L_UpperArm'];
-    const bR = ossos['J_Bip_R_UpperArm'];
-    if (bL && bR && posMundo(bL).x < posMundo(bR).x) {
-      modelo.rotation.y = Math.PI;
-      modelo.updateMatrixWorld(true);
-    }
-
-    /* Normalizar altura para 1,72 m com os pés assentes em y = 0. */
-    const bb0 = new THREE.Box3().setFromObject(modelo);
-    const rawH = Math.max(0.2, bb0.max.y - bb0.min.y);
-    const escM = 1.72 / rawH;
-    modelo.scale.multiplyScalar(escM);
-    modelo.updateMatrixWorld(true);
-
     afinarMateriais();
     const bb = new THREE.Box3().setFromObject(modelo);
-    modelo.position.y -= bb.min.y;
-    modelo.updateMatrixWorld(true);
-    const bbFinal = new THREE.Box3().setFromObject(modelo);
-    modelo.userData.altura = bbFinal.max.y - bbFinal.min.y;
-    modelo.userData.topo = bbFinal.max.y;
+    modelo.userData.altura = bb.max.y - bb.min.y;
+    modelo.userData.topo = bb.max.y;
 
     guardarRepouso();
     calibrarMaos();
@@ -249,65 +237,39 @@
   }
 
   function afinarMaterial(mat) {
-    if (!mat) return mat;
     const nome = mat.name || '';
-    const vrmOlho = /EyeWhite|EyeIris|EyeHighlight|FaceEyeline|FaceEyelash|FaceBrow|EyeExtra|FaceMouth/i.test(nome);
-    const vrmPele = /_SKIN\b|Face_00|Body_00/i.test(nome);
-    const vrmCabelo = /_HAIR/i.test(nome);
-    const vrmRoupa = /_CLOTH|Tops|Onepiece|Shoes/i.test(nome);
-
-    /* VRoid/VRM traz KHR_materials_unlit (MeshBasicMaterial). Convertemos pele, cabelo
-       e roupa para MeshStandardMaterial suave para reagir à iluminação de estúdio. */
-    if (mat.isMeshBasicMaterial && (vrmPele || vrmCabelo || vrmRoupa || vrmOlho)) {
-      const std = new THREE.MeshStandardMaterial({
-        name: mat.name,
-        color: mat.color ? mat.color.clone() : new THREE.Color(0xffffff),
-        map: mat.map || null,
-        alphaMap: mat.alphaMap || null,
-        transparent: !!mat.transparent,
-        opacity: mat.opacity !== undefined ? mat.opacity : 1,
-        alphaTest: mat.alphaTest || (vrmOlho || vrmCabelo ? 0.1 : 0),
-        side: mat.side !== undefined ? mat.side : THREE.FrontSide,
-        depthWrite: mat.depthWrite !== undefined ? mat.depthWrite : true,
-        vertexColors: !!mat.vertexColors,
-        roughness: vrmRoupa ? 0.85 : (vrmOlho ? 0.48 : 0.72),
-        metalness: 0.0,
-        envMapIntensity: vrmOlho ? 0.08 : 0.22,
-      });
-      if (/EyeWhite/i.test(nome)) std.color.setHex(0xf3f1ee);
-      if (std.map) std.map.encoding = THREE.sRGBEncoding;
-      std.needsUpdate = true;
-      return std;
-    }
-
     const corpo = /Human\.body/.test(nome);
     const roupa = /casualsuit/.test(nome);
     const cabelo = /^Cabelo/.test(nome);
     const olhos = /^Olhos/.test(nome);
     const sapatos = /shoes/.test(nome);
     if (!(corpo || roupa || cabelo || olhos || sapatos)) {
-      if ('envMapIntensity' in mat) mat.envMapIntensity = vrmOlho ? 0.08 : 0.26;
-      if (/EyeWhite/i.test(nome) && mat.color) mat.color.setHex(0xf3f1ee);
+      mat.envMapIntensity = 0.35;
       return mat;
     }
+    /* `new MeshPhysicalMaterial().copy(mat)` rebenta no r147: o copy físico lê
+       clearcoatNormalScale do material de origem, que um standard não tem.
+       Copia-se com o copy do standard (os campos são os mesmos) e acrescentam-
+       se só os campos físicos. */
     const fis = new THREE.MeshPhysicalMaterial();
     THREE.MeshStandardMaterial.prototype.copy.call(fis, mat);
-    fis.envMapIntensity = corpo ? 0.28 : (olhos ? 0.14 : 0.34);
+    fis.envMapIntensity = corpo ? 0.32 : (olhos ? 0.14 : 0.38);
     if (corpo) {
-      fis.roughness = 0.62;
-      fis.clearcoat = 0.03;
-      fis.clearcoatRoughness = 0.55;
+      fis.roughness = 0.58;
+      /* o sebo natural da pele: um brilho largo, não um verniz */
+      fis.clearcoat = 0.04;
+      fis.clearcoatRoughness = 0.5;
     } else if (cabelo) {
-      fis.roughness = 0.72;
-      fis.sheen = 0.30;
-      fis.sheenRoughness = 0.75;
-      fis.sheenColor = new THREE.Color(0.14, 0.11, 0.10);
+      fis.roughness = 0.7;
+      fis.sheen = 0.34;
+      fis.sheenRoughness = 0.72;
+      fis.sheenColor = new THREE.Color(0.12, 0.10, 0.09);
     } else if (roupa) {
-      fis.roughness = 0.86;
-      fis.specularIntensity = 0.45;
-      fis.sheen = 0.18;
-      fis.sheenRoughness = 0.85;
-      fis.sheenColor = new THREE.Color(0.18, 0.28, 0.48);
+      fis.roughness = 0.9;
+      fis.specularIntensity = 0.5;
+      fis.sheen = 0.16;
+      fis.sheenRoughness = 0.9;
+      fis.sheenColor = new THREE.Color(0.18, 0.34, 0.31);
       const nova = recolorirRoupa(fis.map);
       if (nova) fis.map = nova;
     } else if (olhos) {
@@ -363,9 +325,9 @@
       const s = dd / ((1 - Math.abs(2 * l - 1)) || 1);
       let H, S, L;
       if (graus >= 85 && graus <= 185) {
-        H = 216 / 360; S = Math.min(1, s) * 0.78; L = l * 0.78;
+        H = 176 / 360; S = Math.min(1, s) * 0.72; L = l * 0.82;
       } else if (graus > 185 && graus <= 268) {
-        H = 215 / 360; S = s * 0.22; L = l * 0.28;
+        H = 205 / 360; S = s * 0.22; L = l * 0.30;
       } else continue;
       const q = L < 0.5 ? L * (1 + S) : L + S - L * S;
       const p = 2 * L - q;
@@ -511,8 +473,10 @@
     const L = BRACO[lado];
     const f = (global.FORMAS_MAO && global.FORMAS_MAO[forma]) || (global.FORMAS_MAO && global.FORMAS_MAO.abre);
     if (!f) return;
-    const calDedos = (MAO[lado] && MAO[lado].dedos) || {};
     DEDOS.forEach(([nome, chave, iEsp]) => {
+      /* repõe só os três ossos deste dedo antes de os rodar: assim aplicarMao
+         é idempotente e chamá-la duas vezes (API pública, fora da pipeline)
+         não enrola os dedos. */
       for (let j = 1; j <= 3; j++) {
         const bn = 'J_Bip_' + L + '_' + nome + j;
         if (ossos[bn] && repousoOssos[bn]) ossos[bn].quaternion.copy(repousoOssos[bn]);
@@ -522,34 +486,29 @@
         const abertura = ang ? ang[0] : POLEGAR_BIND;
         const flexao = ang ? ang[1] : 0;
         const enrolar = ang ? ang[2] : 0;
-        const bn1 = 'J_Bip_' + L + '_Thumb1';
-        const bn2 = 'J_Bip_' + L + '_Thumb2';
-        const bn3 = 'J_Bip_' + L + '_Thumb3';
-        const b1 = ossos[bn1], b2 = ossos[bn2], b3 = ossos[bn3];
-        const c1 = calDedos[bn1], c2 = calDedos[bn2], c3 = calDedos[bn3];
-        const axCurl1 = c1 ? c1.curl : AX;
-        const axSplay1 = c1 ? c1.splay : AZ;
-        const axCurl2 = c2 ? c2.curl : AX;
-        const axCurl3 = c3 ? c3.curl : AX;
+        const b1 = ossos['J_Bip_' + L + '_Thumb1'];
+        const b2 = ossos['J_Bip_' + L + '_Thumb2'];
+        const b3 = ossos['J_Bip_' + L + '_Thumb3'];
 
+        /* 3-DOF da articulação em sela CMC do polegar:
+           - Leque radial / adução palmar em AZ: abre para L/Y ou aduz para B/E
+           - Pronação axial de oposição em AY: roda a polpa para encarar os dedos
+           - Flexão palmar em AX: varre ligeiramente para dentro da palma */
         const oppRatio = lim(flexao / 48, 0, 1);
         const sinalLado = lado === 'D' ? -1 : 1;
-        const pronacao = oppRatio * 36 * sinalLado;
+        const pronacao = oppRatio * 42 * sinalLado;
 
         if (b1) {
-          b1.quaternion.multiply(eixo(axSplay1, (abertura - POLEGAR_BIND) * -0.85 + flexao * 0.22));
+          b1.quaternion.multiply(eixo(AZ, (abertura - POLEGAR_BIND) * -1 + flexao * 0.28));
           b1.quaternion.multiply(eixo(AY, pronacao));
-          b1.quaternion.multiply(eixo(axCurl1, flexao * 0.22));
+          b1.quaternion.multiply(eixo(AX, flexao * 0.12));
         }
-        if (b2) b2.quaternion.multiply(eixo(axCurl2, flexao * 0.42 + enrolar * 0.15));
-        if (b3) b3.quaternion.multiply(eixo(axCurl3, flexao * 0.28 + enrolar * 0.52));
+        if (b2) b2.quaternion.multiply(eixo(AX, flexao * 0.38 + enrolar * 0.12));
+        if (b3) b3.quaternion.multiply(eixo(AX, flexao * 0.25 + enrolar * 0.50));
       } else if (ang) {
         for (let j = 0; j < 3; j++) {
-          const bn = 'J_Bip_' + L + '_' + nome + (j + 1);
-          const b = ossos[bn];
+          const b = ossos['J_Bip_' + L + '_' + nome + (j + 1)];
           if (!b) continue;
-          const calD = calDedos[bn];
-          const axCurl = calD ? calD.curl : AX;
           let a;
           if (j === 0) {
             a = Math.min(Math.max(2.5, ang[0] * GANHO_MCP), MCP_MAX);
@@ -559,20 +518,16 @@
             const dipCoupled = ang[1] > 20 ? Math.max(ang[2], ang[1] * 0.65) : ang[2];
             a = Math.max(2.0, dipCoupled);
           }
-          b.quaternion.multiply(eixo(axCurl, a));
+          b.quaternion.multiply(eixo(AX, a));
         }
       }
       if (f.esp && iEsp < 4) {
-        const bn1 = 'J_Bip_' + L + '_' + nome + '1';
-        const b = ossos[bn1];
+        const b = ossos['J_Bip_' + L + '_' + nome + '1'];
         if (b) {
-          const calD = calDedos[bn1];
-          const axSplay = calD ? calD.splay : AZ;
-          const sinalSplay = calD ? calD.splaySign : -1;
           const mcpAng = ang ? ang[0] : 0;
           const flexFactor = lim(mcpAng / 80, 0, 1);
           const atten = 1.0 - 0.85 * flexFactor;
-          b.quaternion.multiply(eixo(axSplay, sinalSplay * f.esp[iEsp] * atten));
+          b.quaternion.multiply(eixo(AZ, -f.esp[iEsp] * atten));
         }
       }
     });
@@ -587,8 +542,8 @@
     rodarMundo(mao, eixo(AZ, (rot[2] || 0) * (lado === 'D' ? 1 : -1)));
   }
 
-  /* Calibrado no repouso a partir da geometria real da mão (suporta tanto MPFB quanto VRM):
-     calcula o vector normal da palma e os eixos locais exactos de flexão/abertura de cada dedo. */
+  /* Calibrado no repouso: o rig reconstruído tem o Z local do Hand igual à
+     normal da palma e um osso de torção entre o cotovelo e o pulso. */
   const MAO = {};
 
   function calibrarMaos() {
@@ -598,58 +553,13 @@
       const mao = ossos['J_Bip_' + L + '_Hand'];
       const ant = ossos['J_Bip_' + L + '_LowerArm'];
       if (!mao || !ant) return;
-
-      const idx1 = ossos['J_Bip_' + L + '_Index1'];
-      const mid1 = ossos['J_Bip_' + L + '_Middle1'];
-      const mid2 = ossos['J_Bip_' + L + '_Middle2'];
-      const lit1 = ossos['J_Bip_' + L + '_Little1'];
-
-      const fwdW = (mid1 && mid2)
-        ? posMundo(mid2).sub(posMundo(mid1)).normalize()
-        : (mid1 ? posMundo(mid1).sub(posMundo(mao)).normalize() : V(lado === 'D' ? -1 : 1, 0, 0));
-      const acrW = (idx1 && lit1)
-        ? posMundo(idx1).sub(posMundo(lit1)).normalize()
-        : V(0, 0, 1);
-
-      let palmW = (lado === 'D')
-        ? new THREE.Vector3().crossVectors(acrW, fwdW)
-        : new THREE.Vector3().crossVectors(fwdW, acrW);
-      if (palmW.lengthSq() < 1e-6) palmW.set(0, -1, 0);
-      palmW.normalize();
-      if (palmW.y > 0.15) palmW.negate();
-
-      const qHandInv = mao.getWorldQuaternion(new THREE.Quaternion()).invert();
-      const palmaLocal = palmW.clone().applyQuaternion(qHandInv).normalize();
-
-      const dedos = {};
-      DEDOS.forEach(([nome]) => {
-        for (let j = 1; j <= 3; j++) {
-          const bn = 'J_Bip_' + L + '_' + nome + j;
-          const b = ossos[bn];
-          if (!b) continue;
-          const bNext = ossos['J_Bip_' + L + '_' + nome + (j + 1)] || ossos[bn + '_end'];
-          const boneDirW = bNext
-            ? posMundo(bNext).sub(posMundo(b)).normalize()
-            : fwdW.clone();
-          let curlW = new THREE.Vector3().crossVectors(boneDirW, palmW);
-          if (curlW.lengthSq() < 1e-6) curlW.copy(acrW);
-          curlW.normalize();
-          const qInv = b.getWorldQuaternion(new THREE.Quaternion()).invert();
-          const splaySign = (new THREE.Vector3().crossVectors(palmW, boneDirW).dot(acrW) >= 0) ? 1 : -1;
-          dedos[bn] = {
-            curl: curlW.clone().applyQuaternion(qInv).normalize(),
-            splay: palmW.clone().applyQuaternion(qInv).normalize(),
-            splaySign,
-          };
-        }
-      });
-
       const qf = ant.getWorldQuaternion(new THREE.Quaternion());
       MAO[lado] = {
-        palma: palmaLocal,
+        palma: V(0, 0, 1),
+        /* eixo do antebraço (cotovelo→pulso) no referencial do antebraço */
         eixo: posMundo(mao).sub(posMundo(ant)).applyQuaternion(qf.clone().invert()).normalize(),
+        /* repouso da mão relativo ao antebraço */
         repouso: repousoOssos['J_Bip_' + L + '_Hand'].clone(),
-        dedos,
       };
     });
   }
@@ -710,19 +620,14 @@
   }
 
   /* ===================== expressão ===================== */
+  const MORFOS = ['olho_fecha_L', 'olho_fecha_R', 'sobrancelha_sobe_L', 'sobrancelha_sobe_R', 'boca_abre'];
   const EXPR = {
-    neutro: { joy: 0, fun: 0, surpresa: 0, boca: 0, sobr: 0 },
-    alegre: { joy: 0.45, fun: 0.3, surpresa: 0, boca: 0.12, sobr: 0.35 },
-    serio: { joy: 0, fun: 0, surpresa: 0, boca: 0, sobr: 0 },
-    surpresa: { joy: 0, fun: 0, surpresa: 0.75, boca: 0.55, sobr: 0.8 },
-    pensa: { joy: 0, fun: 0.25, surpresa: 0, boca: 0, sobr: 0.25 },
-  };
-  const MORFOS_MAPA = {
-    sobr: ['sobrancelha_sobe_L', 'sobrancelha_sobe_R', 'Face.M_F00_000_00_Fcl_BRW_Fun'],
-    boca: ['boca_abre', 'Face.M_F00_000_00_Fcl_MTH_A'],
-    joy: ['Face.M_F00_000_00_Fcl_ALL_Joy'],
-    fun: ['Face.M_F00_000_00_Fcl_ALL_Fun'],
-    surpresa: ['Face.M_F00_000_00_Fcl_ALL_Surprised'],
+    neutro: {},
+    /* sorriso curto: sobrancelhas sobem e a boca entreabre de leve */
+    alegre: { sobrancelha_sobe_L: 0.35, sobrancelha_sobe_R: 0.35, boca_abre: 0.12 },
+    serio: { boca_abre: 0 },
+    surpresa: { boca_abre: 0.55, sobrancelha_sobe_L: 0.8, sobrancelha_sobe_R: 0.8 },
+    pensa: { sobrancelha_sobe_L: 0.25 },
   };
 
   function aplicarExpressao(nome) {
@@ -730,11 +635,8 @@
     malhas.forEach((m) => {
       const d = m.morphTargetDictionary;
       if (!d) return;
-      Object.keys(MORFOS_MAPA).forEach((k) => {
-        const val = alvo[k] || 0;
-        MORFOS_MAPA[k].forEach((mk) => {
-          if (d[mk] !== undefined) m.morphTargetInfluences[d[mk]] = val;
-        });
+      MORFOS.forEach((k) => {
+        if (d[k] !== undefined) m.morphTargetInfluences[d[k]] = alvo[k] || 0;
       });
     });
   }
@@ -766,27 +668,33 @@
      saía sempre de cutelo, com os dedos em pé. */
   function girarPalma(lado, ang) {
     const mao = ossos['J_Bip_' + BRACO[lado] + '_Hand'];
-    const cal = MAO[lado];
     if (!mao || !ang) return;
-    const n = (cal && cal.palma ? cal.palma.clone() : new THREE.Vector3(0, 0, 1)).transformDirection(mao.matrixWorld);
+    const n = new THREE.Vector3(0, 0, 1).transformDirection(mao.matrixWorld);
     rodarMundo(mao, new THREE.Quaternion().setFromAxisAngle(n, ang * G));
   }
 
   function poseParaQuats(p) {
     repor();
     const D = p.D || {}, E = p.E || {};
+    /* O tronco inclina-se ANTES de resolver os braços: o alvo está em
+       coordenadas do mundo, por isso inclinar primeiro só aproxima o ombro
+       do alvo — inclinar depois seria só rodar a pose já resolvida. */
     if (p.corpo) {
       const c = ossos['J_Bip_C_Spine'];
-      if (c) {
-        rodarMundo(c, eixo(AX, p.corpo[0] || 0));
-        rodarMundo(c, eixo(AY, p.corpo[1] || 0));
-      }
+      rodarMundo(c, eixo(AX, p.corpo[0] || 0));
+      rodarMundo(c, eixo(AY, p.corpo[1] || 0));
     }
     aplicarMao('D', D.forma || 'curva');
     aplicarMao('E', E.forma || 'curva');
     const alvoD = V(...(D.mao || REP.D.mao)), alvoE = V(...(E.mao || REP.E.mao));
     ajudOmbro('D', alvoD);
     ikBraco('D', alvoD, V(-0.55, -1.6, D.polar || 0.25));
+    /* Com alvo de palma, orientarPalma repõe a mão e resolve-a toda a partir
+       do alvo: rodarMao antes disso era trabalho perdido (e lia-se como se o
+       pulso da notação fosse aplicado, quando nunca era). Sem palma, vale.
+       O `rolar` roda a mão em torno da PRÓPRIA normal da palma: rodá-la em Z
+       do mundo, como antes, desfazia a palma que se tinha acabado de assentar
+       — era isso que punha a mão da parceira de cutelo. */
     if (D.palma) { orientarPalma('D', D.palma); if (D.rolar) girarPalma('D', D.rolar); }
     else rodarMao('D', D.pulso);
     if (p.sim) {
@@ -799,11 +707,9 @@
     }
     if (p.cabeca) {
       const c = ossos['J_Bip_C_Head'];
-      if (c) {
-        rodarMundo(c, eixo(AY, p.cabeca[1] || 0));
-        rodarMundo(c, eixo(AX, p.cabeca[0] || 0));
-        rodarMundo(c, eixo(AZ, p.cabeca[2] || 0));
-      }
+      rodarMundo(c, eixo(AY, p.cabeca[1] || 0));
+      rodarMundo(c, eixo(AX, p.cabeca[0] || 0));
+      rodarMundo(c, eixo(AZ, p.cabeca[2] || 0));
     }
     return { quats: capturar(), expr: p.expr || 'neutro' };
   }
@@ -891,10 +797,8 @@
       aplicarExpressao(p.expr);
     }
     /* vida por cima da pose */
-    const peito = ossos['J_Bip_C_Chest'] || ossos['J_Bip_C_UpperChest'];
-    const cab = ossos['J_Bip_C_Head'];
-    if (peito) rodarMundo(peito, eixo(AX, Math.sin(relogio * 1.4) * 0.9));
-    if (cab) rodarMundo(cab, eixo(AY, Math.sin(relogio * 0.55) * 1.2));
+    rodarMundo(ossos['J_Bip_C_Chest'], eixo(AX, Math.sin(relogio * 1.4) * 0.9));
+    rodarMundo(ossos['J_Bip_C_Head'], eixo(AY, Math.sin(relogio * 0.55) * 1.2));
     return i;
   }
   let ULTIMO_PASSO = -1, ULTIMA_EXPR = '';
@@ -1082,11 +986,23 @@
       cam.fov = 30;
       pos.set(0.7, h * 0.55, h * 2.0);
       alvo.set(0, h * 0.5, 0);
+    } else if (tipo === 'joelhos') {
+      /* painel de 100dvh: nesta malha o joelho fica a 0,515 m e o cabelo acaba
+         a ~1,79 m. O quadro cobre 2,03 m (até 1,98 m) e põe o joelho a 72% da
+         altura do palco. A faixa de chips e botões tem 126 px fixos, por isso o
+         palco baixo perde uma fatia maior dela: 13% a 1080p, 21% a 720p — o
+         joelho fica acima da faixa nos dois. */
+      cam.fov = 34;
+      pos.set(0.26, h * 0.536, h * 1.853);
+      alvo.set(0, h * 0.536, 0);
     } else {
-      /* enquadramento profissional de intérprete (cintura até acima da cabeça) */
-      cam.fov = 32;
-      pos.set(0.08, h * 0.72, h * 1.18);
-      alvo.set(0, h * 0.71, 0);
+      /* plano de sinalização: das mãos em repouso (~0,80 m) a acima da cabeça
+         (~1,96 m); enquadrar só a cabeça aos ombros cortava os dedos caídos.
+         Com fov 34 e 1,93 m de distância o quadro cobre 1,18 m: centro em
+         0,749h = 1,31 m num corpo de 1,75 m, ou seja 0,72 a 1,90 m. */
+      cam.fov = 34;
+      pos.set(0.30, h * 0.749, h * 1.114);
+      alvo.set(0, h * 0.749, 0);
     }
     if (f !== 1) pos.sub(alvo).multiplyScalar(f).add(alvo);
     cam.updateProjectionMatrix();
@@ -1133,10 +1049,9 @@
       else if (EXTERNO) mostrar(EXTERNO.poses, EXTERNO.tempo);
       else if (poseBase) {
         misturarQuats(null, poseBase, 1);
-        const peito = ossos['J_Bip_C_Chest'] || ossos['J_Bip_C_UpperChest'];
-        const cab = ossos['J_Bip_C_Head'];
-        if (peito) rodarMundo(peito, eixo(AX, Math.sin(relogio * 1.4) * 0.9));
-        if (cab) rodarMundo(cab, eixo(AY, Math.sin(relogio * 0.55) * 2.4));
+        const peito = ossos['J_Bip_C_Chest'];
+        rodarMundo(peito, eixo(AX, Math.sin(relogio * 1.4) * 0.9));
+        rodarMundo(ossos['J_Bip_C_Head'], eixo(AY, Math.sin(relogio * 0.55) * 2.4));
       }
       proximoPiscar -= dt;
       if (proximoPiscar <= 0) { piscar = 0.15; proximoPiscar = 2.6 + Math.random() * 3.4; }
@@ -1148,9 +1063,6 @@
           if (!d) return;
           if (d.olho_fecha_L !== undefined) m.morphTargetInfluences[d.olho_fecha_L] = v;
           if (d.olho_fecha_R !== undefined) m.morphTargetInfluences[d.olho_fecha_R] = v;
-          if (d['Face.M_F00_000_00_Fcl_EYE_Close'] !== undefined) m.morphTargetInfluences[d['Face.M_F00_000_00_Fcl_EYE_Close']] = v;
-          if (d['Face.M_F00_000_00_Fcl_EYE_Close_L'] !== undefined) m.morphTargetInfluences[d['Face.M_F00_000_00_Fcl_EYE_Close_L']] = v;
-          if (d['Face.M_F00_000_00_Fcl_EYE_Close_R'] !== undefined) m.morphTargetInfluences[d['Face.M_F00_000_00_Fcl_EYE_Close_R']] = v;
         });
       }
       renderer.render(cena, cam);

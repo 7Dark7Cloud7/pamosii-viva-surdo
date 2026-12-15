@@ -9,7 +9,7 @@ const files = [
   'index.html', 'styles.css', 'referencias.js', 'dados.js', 'lga.js', 'lga-3d.js',
   'maos.js', 'aoVivo.js', 'cursos.js', 'video.js', 'app.js', 'avatar.js', 'sinal3d.js',
   'vendor/three.min.js', 'vendor/GLTFLoader.js', 'manifest.webmanifest', 'favicon.ico',
-  'assets/agatha-lady.glb', 'assets/logo-mark.png', 'assets/logo-emblem.png',
+  'assets/agatha-mpfb-rig.glb', 'assets/logo-mark.png', 'assets/logo-emblem.png',
   'assets/icon-192.png', 'assets/icon-512.png', 'assets/icon-maskable-512.png',
   'assets/biblia.json', 'assets/glossario-extra.json', 'assets/marcacoes.json',
 ];

@@ -1248,7 +1248,7 @@ function vistaSinalizar() {
     <div class="acad-hero-copy">
       <p class="kicker">Academia Viva Surdo · Língua Gestual Angolana</p>
       <h1>Aprende, traduz vídeos e explora <em>sinais</em>.</h1>
-      <p class="sub">Uma plataforma visual feita para a comunidade surda: cursos práticos do YouTube, leitor de vídeos com overlay 3D da sinalizadora, pregações e dicionário LGA.</p>
+      <p class="sub">Plataforma visual para a comunidade surda: cursos do YouTube, leitor de vídeos com intérprete 3D lado a lado, pregações e dicionário LGA.</p>
       <div class="acad-hero-ctas">
         <a class="bt primario" href="#/cursos">Explorar Cursos ▶</a>
         <a class="bt sky" href="#/video">Abrir Vídeos c/ Overlay</a>
@@ -1268,84 +1268,84 @@ function vistaSinalizar() {
         <span>Aulas Concluídas</span>
       </div>
       <div class="acad-stat">
-        <strong>4,3 MB</strong>
+        <strong>5,1 MB</strong>
         <span>Avatar Leve 3D</span>
       </div>
     </div>
   </section>
 
-  <section class="modo-grid" aria-label="Ferramentas principais">
-    <a class="modo-card cursos" href="#/cursos">
-      <span class="mode-art">${ARTE.cursos}</span>
+  <section class="modo-grid modo-grid-compact" aria-label="Ferramentas principais">
+    <a class="modo-card compact cursos" href="#/cursos">
+      <span class="modo-ico" aria-hidden="true">${NAV_ICONS['/cursos']}</span>
       <span class="mode-copy">
         <span class="mode-name">Cursos &amp; Aulas</span>
-        <span class="mode-sub">LGA oficial, Excel, Canva, Finanças e pregações com sinalizador.</span>
-        <span class="mode-foot">
-          <span class="mode-cta">Explorar cursos</span>
-          <span class="mode-go" aria-hidden="true">→</span>
-        </span>
+        <span class="mode-sub">LGA oficial, Excel, Canva, Finanças e pregações.</span>
+        <span class="mode-foot"><span>Explorar cursos</span><span aria-hidden="true">→</span></span>
       </span>
     </a>
-    <a class="modo-card video" href="#/video">
-      <span class="mode-art">${ARTE.video}</span>
+    <a class="modo-card compact video" href="#/video">
+      <span class="modo-ico" aria-hidden="true">${NAV_ICONS['/video']}</span>
       <span class="mode-copy">
         <span class="mode-name">Vídeos, Filmes &amp; YouTube</span>
-        <span class="mode-sub">Vê filmes, links do YouTube, áudios ou captura o ecrã com o boneco por cima.</span>
-        <span class="mode-foot">
-          <span class="mode-cta">Abrir leitor de vídeo</span>
-          <span class="mode-go" aria-hidden="true">▶</span>
-        </span>
+        <span class="mode-sub">Filmes, links YouTube, WhatsApp áudio e captura de ecrã.</span>
+        <span class="mode-foot"><span>Abrir leitor</span><span aria-hidden="true">▶</span></span>
       </span>
     </a>
-    <button class="modo-card texto" type="button" data-modo="texto">
-      <span class="mode-art">${ARTE.texto}</span>
+    <button class="modo-card compact texto" type="button" data-modo="texto">
+      <span class="modo-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg></span>
       <span class="mode-copy">
         <span class="mode-name">Texto &amp; Ficheiros</span>
-        <span class="mode-sub">Escreve ou abre .txt, .srt, .vtt ou PDF e vê os sinais passo a passo.</span>
-        <span class="mode-foot">
-          <span class="mode-cta">Abrir caixa de texto</span>
-          <span class="mode-go" aria-hidden="true">↗</span>
-        </span>
+        <span class="mode-sub">Cola texto ou abre .txt, .srt, .vtt e PDF.</span>
+        <span class="mode-foot"><span>Abrir caixa</span><span aria-hidden="true">↗</span></span>
       </span>
     </button>
-    <button class="modo-card ao-vivo" type="button" data-modo="ao-vivo">
-      <span class="mode-art">${ARTE.aoVivo}</span>
+    <button class="modo-card compact ao-vivo" type="button" data-modo="ao-vivo">
+      <span class="modo-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg></span>
       <span class="mode-copy">
         <span class="mode-name">Traduzir ao vivo</span>
-        <span class="mode-sub">Fala ou ouve o ambiente pelo microfone com sinais em tempo real.</span>
-        <span class="mode-foot">
-          <span class="mode-cta">Ligar microfone</span>
-          <span class="mode-go" aria-hidden="true">●</span>
-        </span>
+        <span class="mode-sub">Capta voz ou áudio do ambiente em tempo real.</span>
+        <span class="mode-foot"><span>Ligar microfone</span><span aria-hidden="true">●</span></span>
       </span>
     </button>
   </section>
 
-  <section class="destaque-sec" aria-label="Trilhos e vídeos em destaque">
+  <section class="destaque-sec" aria-label="Vídeos e trilhos em destaque">
     <div class="destaque-cab">
-      <h2>Trilhos da Academia &amp; Vídeos Prontos</h2>
-      <a class="destaque-ver" href="#/dicionario?fonte=lga">Dicionário LGA →</a>
+      <h2>Vídeos &amp; Trilhos em Destaque</h2>
+      <a class="destaque-ver" href="#/video">Ver todos os vídeos →</a>
     </div>
     <div class="destaque-grid">
-      <a class="destaque-item cor-azul" href="#/video?demo=basico">
-        <span class="destaque-tag">0 MB · Instantâneo</span>
-        <strong>Vídeo Básico em LGA</strong>
-        <small>Dia a dia em Angola com overlay 3D</small>
+      <a class="destaque-item cor-violeta" href="#/video?yt=6ATJ6avomUg&titulo=Billy%20Graham%20%E2%80%94%20Quem%20%C3%A9%20Jesus%20Cristo%3F">
+        <div class="destaque-thumb"><img src="https://i.ytimg.com/vi/6ATJ6avomUg/hqdefault.jpg" alt="" loading="lazy"></div>
+        <div class="destaque-corpo">
+          <span class="destaque-tag">Pregação · YouTube</span>
+          <strong>Billy Graham — Jesus Cristo</strong>
+          <small>Sermão legendado com intérprete 3D</small>
+        </div>
       </a>
-      <a class="destaque-item cor-violeta" href="#/video?demo=billy">
-        <span class="destaque-tag">Pregação · 0 MB</span>
-        <strong>Billy Graham — Fé e Esperança</strong>
-        <small>Mensagem traduzida em sinais</small>
+      <a class="destaque-item cor-azul" href="#/video?yt=bSnqCqt5-sY&titulo=Excel%20B%C3%A1sico%20%E2%80%94%20Aula%201">
+        <div class="destaque-thumb"><img src="https://i.ytimg.com/vi/bSnqCqt5-sY/hqdefault.jpg" alt="" loading="lazy"></div>
+        <div class="destaque-corpo">
+          <span class="destaque-tag">Trabalho · YouTube</span>
+          <strong>Excel Básico — Aula 1</strong>
+          <small>Fórmulas, soma e tabelas práticas</small>
+        </div>
       </a>
-      <a class="destaque-item cor-verde" href="#/cursos">
-        <span class="destaque-tag">Formação · YouTube</span>
-        <strong>Excel, Canva &amp; Finanças</strong>
-        <small>Cursos práticos com sinalizador</small>
+      <a class="destaque-item cor-verde" href="#/video?yt=jxWdkoWLKlg&titulo=Curso%20de%20Canva%20para%20Iniciantes">
+        <div class="destaque-thumb"><img src="https://i.ytimg.com/vi/jxWdkoWLKlg/hqdefault.jpg" alt="" loading="lazy"></div>
+        <div class="destaque-corpo">
+          <span class="destaque-tag">Design · YouTube</span>
+          <strong>Curso de Canva Completo</strong>
+          <small>Cria cartazes e artes profissionais</small>
+        </div>
       </a>
-      <a class="destaque-item cor-ouro" href="#/dicionario?fonte=lga">
-        <span class="destaque-tag">246 sinais · 3D</span>
-        <strong>Dicionário LGA</strong>
-        <small>Vocabulário das 12 aulas oficiais</small>
+      <a class="destaque-item cor-ouro" href="#/video?demo=basico">
+        <div class="destaque-thumb"><img src="https://i.ytimg.com/vi/LakjhD7SWRE/hqdefault.jpg" alt="" loading="lazy"></div>
+        <div class="destaque-corpo">
+          <span class="destaque-tag">0 MB · Offline</span>
+          <strong>Vídeo Básico LGA (0 MB)</strong>
+          <small>Saudações e dia a dia sem gastar megas</small>
+        </div>
       </a>
     </div>
   </section>
@@ -1938,10 +1938,10 @@ window.sgUsarTextoExterno = function sgUsarTextoExterno(texto, origem) {
   return true;
 };
 
-/* ---------------- modo clicar em texto (estilo VLibras) ---------------- */
+/* ---------------- modo clicar em texto (estilo VLibras) + ouvir áudio ---------------- */
 let CLICAR_SINAL = false;
 const CLICAR_ALVO = 'p,h1,h2,h3,li,blockquote,.sub,.mode-sub,.vid-cue-x,.lga-ve,.ref-ve,.nota p';
-const CLICAR_IGNORAR = 'a,button,input,select,textarea,label,[role="button"],.topo,.rodape,#sg-painel,#vl-fab,#vl-aviso';
+const CLICAR_IGNORAR = 'a,button,input,select,textarea,label,[role="button"],.topo,.rodape,#sg-painel,#vl-fab,#vl-menu,#vl-aviso';
 
 function montarBotaoVLibras() {
   if (EMB || document.getElementById('vl-fab')) return;
@@ -1950,9 +1950,18 @@ function montarBotaoVLibras() {
   fab.type = 'button';
   fab.className = 'vl-fab';
   fab.setAttribute('aria-pressed', 'false');
-  fab.setAttribute('aria-label', 'Clicar em qualquer texto da página para sinalizar');
-  fab.title = 'Modo Clicar em Texto (estilo VLibras)';
-  fab.innerHTML = '<img src="assets/logo-mark.png" alt="" width="24" height="24"><span>Clicar texto</span>';
+  fab.setAttribute('aria-expanded', 'false');
+  fab.setAttribute('aria-label', 'Sinalizar: clicar em texto ou ouvir áudio');
+  fab.title = 'Clicar texto ou Ouvir áudio';
+  fab.innerHTML = '<img src="assets/logo-mark.png" alt="" width="24" height="24"><span>Texto / Áudio</span>';
+
+  const menu = document.createElement('div');
+  menu.id = 'vl-menu';
+  menu.className = 'vl-menu';
+  menu.hidden = true;
+  menu.innerHTML =
+    '<button type="button" id="vl-op-texto">👆 Clicar em texto</button>' +
+    '<button type="button" id="vl-op-audio">🎙️ Ouvir áudio ao vivo</button>';
 
   const aviso = document.createElement('div');
   aviso.id = 'vl-aviso';
@@ -1968,10 +1977,29 @@ function montarBotaoVLibras() {
     aviso.hidden = !CLICAR_SINAL;
   };
 
-  fab.addEventListener('click', () => definir(!CLICAR_SINAL));
+  const toggleMenu = (abrir) => {
+    const show = abrir !== undefined ? !!abrir : menu.hidden;
+    menu.hidden = !show;
+    fab.setAttribute('aria-expanded', String(show));
+  };
+
+  fab.addEventListener('click', () => {
+    if (CLICAR_SINAL) { definir(false); toggleMenu(false); return; }
+    toggleMenu();
+  });
+  menu.querySelector('#vl-op-texto').addEventListener('click', () => {
+    toggleMenu(false);
+    definir(true);
+  });
+  menu.querySelector('#vl-op-audio').addEventListener('click', () => {
+    toggleMenu(false);
+    definir(false);
+    abrirAoVivo();
+  });
   aviso.querySelector('#vl-sair').addEventListener('click', () => definir(false));
 
   document.addEventListener('click', (e) => {
+    if (!menu.hidden && !e.target.closest('#vl-fab,#vl-menu')) toggleMenu(false);
     if (!CLICAR_SINAL) return;
     if (e.target.closest(CLICAR_IGNORAR)) return;
     const alvo = e.target.closest(CLICAR_ALVO);
@@ -1986,9 +2014,13 @@ function montarBotaoVLibras() {
   }, true);
 
   document.addEventListener('keydown', (e) => {
-    if (CLICAR_SINAL && e.key === 'Escape') definir(false);
+    if (e.key === 'Escape') {
+      if (!menu.hidden) toggleMenu(false);
+      if (CLICAR_SINAL) definir(false);
+    }
   });
 
+  document.body.appendChild(menu);
   document.body.appendChild(fab);
   document.body.appendChild(aviso);
 }

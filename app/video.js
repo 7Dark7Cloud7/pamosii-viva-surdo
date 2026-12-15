@@ -58,7 +58,7 @@
     offset: 0,
     velOv: 1,
     oculto: false,
-    pos: 'br',
+    pos: 'lado',
     tam: 'm',
     opac: 94,
     mostrarCC: true,
@@ -79,7 +79,17 @@
     demoVel: 1,
     ytId: '',
     ytTempo: 0,
+    ytDur: 0,
     ytTocando: false,
+    ytVel: 1,
+    ytMuted: false,
+    ytPronto: false,
+    ytPingTimer: 0,
+    urlDireta: '',
+    sinalPausado: false,
+    sinalVel: 1,
+    cueFator: 1,
+    cargaSeq: 0,
     ecraStream: null,
     scanAtivo: false,
     scanTimer: 0,
@@ -502,7 +512,11 @@
     const janelaMs = Math.max(450, (cue.fim - cue.ini) * 1000);
     const somaBase = beats.reduce((n, x) => n + (x.dur || 600), 0) || 1;
     const fator = Math.min(1.45, Math.max(0.32, (janelaMs * 0.92) / somaBase));
-    ST.beats = beats.map(x => Object.assign({}, x, { dur: Math.max(110, Math.round((x.dur || 600) * fator)) }));
+    const cueDurMs = Math.max(1200, (cue.fim - cue.ini) * 1000);
+    const brutoMs = beats.reduce((s, x) => s + (x.dur || 600), 0);
+    const fatorPacing = brutoMs > cueDurMs ? Math.max(0.55, cueDurMs / brutoMs) : 1;
+    ST.cueFator = fatorPacing;
+    ST.beats = beats.map(x => Object.assign({}, x, { dur: Math.max(110, Math.round((x.dur || 600) * fatorPacing)) }));
     ST.svgBeats = ST.beats;
 
     if (global.AVATAR && global.AVATAR.pronto && global.SINAL3D && ST.beats.length) {
@@ -517,6 +531,12 @@
       ST.poses = ST.passos.length ? global.AVATAR.prepararPoses(ST.passos) : [];
     } else {
       ST.passos = []; ST.poses = null; ST.inicio = []; ST.total = 0;
+    }
+    const glEl = $('#vid-ov-glosa');
+    if (glEl) {
+      const rotulos = [];
+      ST.beats.forEach(b => { if (b.rotulo && rotulos[rotulos.length - 1] !== b.rotulo) rotulos.push(b.rotulo.toUpperCase()); });
+      glEl.textContent = rotulos.slice(0, 6).join(' · ') || '—';
     }
     pintarOverlayUI(0);
   }
@@ -557,7 +577,7 @@
       desenharFallbackSvg(-1);
       return;
     }
-    const dec = Math.max(0, (seg - ST.offset) - cue.ini) * 1000 * ST.velOv;
+    const dec = Math.max(0, (seg - ST.offset) - cue.ini) * 1000 * ST.velOv * ST.sinalVel;
     if (global.AVATAR && global.AVATAR.pronto && ST.poses && ST.poses.length && ST.total > 0) {
       const t = Math.min(ST.total - 1, dec);
       let acc = 0, idx = ST.passos.length - 1;
@@ -607,7 +627,164 @@
     }
   }
 
-  /* ---------------- Demo Canvas ---------------- */
+  /* ---------------- Demo Canvas + Miniaturas Reais ---------------- */
+  const THUMB_CACHE = {};
+  function gerarFrameThumb(id, titulo, corA, corB, badge) {
+    if (THUMB_CACHE[id]) return THUMB_CACHE[id];
+    try {
+      const c = document.createElement('canvas');
+      c.width = 480; c.height = 270;
+      const ctx = c.getContext('2d');
+      const g = ctx.createLinearGradient(0, 0, 480, 270);
+      g.addColorStop(0, corA); g.addColorStop(1, corB);
+      ctx.fillStyle = g; ctx.fillRect(0, 0, 480, 270);
+      ctx.fillStyle = 'rgba(255,255,255,0.08)';
+      ctx.beginPath(); ctx.arc(410, 55, 110, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(70, 240, 90, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(15,23,42,0.72)';
+      ctx.fillRect(24, 24, 154, 28);
+      ctx.fillStyle = '#E0F2FE';
+      ctx.font = 'bold 13px system-ui, sans-serif';
+      ctx.fillText(badge, 34, 43);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = 'bold 22px system-ui, sans-serif';
+      ctx.fillText(String(titulo).slice(0, 30), 24, 152);
+      ctx.fillStyle = 'rgba(255,255,255,0.82)';
+      ctx.font = '600 14px system-ui, sans-serif';
+      ctx.fillText('Legendado + Intérprete 3D Lado a Lado', 24, 182);
+      ctx.fillStyle = 'rgba(15,23,42,0.55)';
+      ctx.fillRect(24, 212, 432, 34);
+      ctx.fillStyle = '#60A5FA';
+      ctx.fillRect(24, 212, 180, 4);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = '600 13px system-ui, sans-serif';
+      ctx.fillText('“Bom dia! Hoje vamos acompanhar com sinais…”', 34, 234);
+      THUMB_CACHE[id] = c.toDataURL('image/jpeg', 0.85);
+      return THUMB_CACHE[id];
+    } catch (e) {
+      return '';
+    }
+  }
+
+  function bibliotecaVideos() {
+    const lista = [
+      {
+        id: 'yt-bg-jesus',
+        preset: 'yt:6ATJ6avomUg',
+        tag: 'Pregação · YouTube',
+        dur: '13:32',
+        titulo: 'Billy Graham — Quem é Jesus Cristo? (Legendado PT)',
+        sub: 'Sermão legendado em português com intérprete 3D',
+        resumo: 'Quem é Jesus Cristo. Hoje falamos sobre fé, esperança, amor e paz no coração. Deus ajuda a família e traz luz para o caminho.',
+        thumb: 'https://i.ytimg.com/vi/6ATJ6avomUg/hqdefault.jpg',
+      },
+      {
+        id: 'yt-bg-tempo',
+        preset: 'yt:fazEjZZljQY',
+        tag: 'Pregação · YouTube',
+        dur: 'YouTube',
+        titulo: 'Billy Graham — O Tempo (Legendado PT)',
+        sub: 'Mensagem sobre escolhas e esperança',
+        resumo: 'Hoje é o dia importante. O tempo passa rápido na vida. Cada pessoa pode escolher fazer o bem e caminhar com esperança.',
+        thumb: 'https://i.ytimg.com/vi/fazEjZZljQY/hqdefault.jpg',
+      },
+      {
+        id: 'yt-bg-ceu',
+        preset: 'yt:4WcQXsENBHQ',
+        tag: 'Pregação · YouTube',
+        dur: 'YouTube',
+        titulo: 'Billy Graham — Obstáculos ao Céu',
+        sub: 'Pregação traduzida em texto e sinais',
+        resumo: 'Muitas pessoas encontram problemas difíceis na vida. Mas com fé, verdade e coração aberto é possível vencer os obstáculos.',
+        thumb: 'https://i.ytimg.com/vi/4WcQXsENBHQ/hqdefault.jpg',
+      },
+      {
+        id: 'yt-excel-1',
+        preset: 'yt:bSnqCqt5-sY',
+        tag: 'Trabalho · YouTube',
+        dur: 'Aula 1',
+        titulo: 'Excel Básico — Fórmulas, Soma e Formatação',
+        sub: 'Capacitação prática para o trabalho',
+        resumo: 'Hoje vamos estudar computador e Excel. Aprende a somar números, organizar dinheiro numa tabela, guardar o ficheiro e trabalhar bem.',
+        thumb: 'https://i.ytimg.com/vi/bSnqCqt5-sY/hqdefault.jpg',
+      },
+      {
+        id: 'yt-canva-1',
+        preset: 'yt:jxWdkoWLKlg',
+        tag: 'Design · YouTube',
+        dur: 'Curso',
+        titulo: 'Curso de Canva Completo para Iniciantes',
+        sub: 'Cria cartazes, currículos e artes visuais',
+        resumo: 'Aprende a criar cartazes bonitos no Canva. Escolhe cores como azul, vermelho e amarelo, escreve o título e publica o teu trabalho.',
+        thumb: 'https://i.ytimg.com/vi/jxWdkoWLKlg/hqdefault.jpg',
+      },
+      {
+        id: 'yt-fin-1',
+        preset: 'yt:LakjhD7SWRE',
+        tag: 'Finanças · YouTube',
+        dur: 'Aula 1',
+        titulo: 'Educação Financeira — Organizando os seus Dados',
+        sub: 'Controlo de receitas, despesas e poupança',
+        resumo: 'Organizar o dinheiro da casa e da família. Saber quanto entra, quanto se gasta no mercado, pagar contas e guardar para o futuro.',
+        thumb: 'https://i.ytimg.com/vi/LakjhD7SWRE/hqdefault.jpg',
+      },
+    ];
+
+    /* Acrescentar as 3 primeiras aulas oficiais de LGA com miniaturas reais do YouTube */
+    const fonte = global.FONTE_LGA || {};
+    const vistos = new Set();
+    Object.values(fonte).forEach((e) => {
+      if (!e || !e.video || !e.aula || vistos.has(e.video) || vistos.size >= 3) return;
+      vistos.add(e.video);
+      lista.push({
+        id: 'lga-' + e.video,
+        preset: 'yt:' + e.video,
+        tag: 'LGA Oficial · Viva Surdo',
+        dur: 'Aula LGA',
+        titulo: e.aula,
+        sub: 'Canal Viva Surdo · Vocabulário em LGA',
+        resumo: 'Aula de Língua Gestual Angolana. Hoje vamos aprender sinais do dia a dia com o canal Viva Surdo.',
+        thumb: 'https://i.ytimg.com/vi/' + e.video + '/hqdefault.jpg',
+      });
+    });
+
+    lista.push(
+      {
+        id: 'demo-basico',
+        preset: 'demo:basico',
+        tag: '0 MB · Offline',
+        dur: '0:26',
+        titulo: 'Vídeo Básico — Dia a dia em Angola (LGA)',
+        sub: 'Saudações, família e escola sem gastar megas',
+        resumo: '',
+        thumb: gerarFrameThumb('demo-basico', 'Vídeo Básico — Dia a dia', '#0F294A', '#1D5CD6', 'LGA BÁSICO · 0 MB'),
+      },
+      {
+        id: 'demo-billy',
+        preset: 'demo:billy',
+        tag: '0 MB · Pregação',
+        dur: '0:38',
+        titulo: 'Billy Graham — Fé, Esperança e Paz (0 MB)',
+        sub: 'Pregação offline pronta a praticar',
+        resumo: '',
+        thumb: gerarFrameThumb('demo-billy', 'Billy Graham — Fé e Esperança', '#1E1B4B', '#4C1D95', 'PREGAÇÃO · 0 MB'),
+      }
+    );
+    return lista;
+  }
+
+  function atualizarThumbAtual(src) {
+    const img = $('#vid-atual-thumb');
+    if (!img) return;
+    if (src) {
+      img.src = src;
+      img.hidden = false;
+    } else {
+      img.removeAttribute('src');
+      img.hidden = true;
+    }
+  }
+
   function desenharCanvasDemo(seg) {
     const c = $('#vid-demo-canvas');
     if (!c) return;
@@ -631,22 +808,28 @@
       }
       ctx.lineTo(w, h);
       ctx.closePath();
-      ctx.fillStyle = 'rgba(255,255,255,' + (0.05 + i * 0.03) + ')';
+      ctx.fillStyle = 'rgba(255,255,255,' + (0.06 + i * 0.03) + ')';
       ctx.fill();
     }
     ctx.restore();
 
-    ctx.fillStyle = 'rgba(7,17,35,0.58)';
-    ctx.fillRect(24, 22, 360, 34);
-    ctx.fillStyle = '#E8F0FB';
-    ctx.font = '700 15px system-ui, sans-serif';
-    ctx.fillText('DEMO VIVA SURDO · ' + cena.cena.toUpperCase(), 38, 44);
+    ctx.fillStyle = 'rgba(7,17,35,0.68)';
+    ctx.fillRect(28, 24, 430, 38);
+    ctx.fillStyle = '#E0F2FE';
+    ctx.font = '800 15px system-ui, sans-serif';
+    ctx.fillText(cena.cena.toUpperCase(), 42, 48);
 
     const pct = Math.max(0, Math.min(1, seg / DEMO_DURACAO));
     ctx.fillStyle = 'rgba(255,255,255,0.22)';
-    ctx.fillRect(24, 64, 360, 4);
-    ctx.fillStyle = '#4FC7FF';
-    ctx.fillRect(24, 64, 360 * pct, 4);
+    ctx.fillRect(28, 68, 430, 4);
+    ctx.fillStyle = '#60A5FA';
+    ctx.fillRect(28, 68, 430 * pct, 4);
+
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = '800 32px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(cena.texto, w / 2, h * 0.48, w - 96);
+    ctx.textAlign = 'left';
 
     const prog = $('#vid-demo-prog');
     if (prog) prog.value = String(Math.round(pct * 1000));
@@ -876,6 +1059,139 @@
     return m ? m[1] : '';
   }
 
+  function ytCmd(func, args) {
+    const f = $('#vid-yt-frame');
+    if (f && f.contentWindow) {
+      f.contentWindow.postMessage(JSON.stringify({ event: 'command', func, args: args || [] }), '*');
+    }
+  }
+
+  function iniciarHandshakeYt() {
+    clearInterval(ST.ytPingTimer);
+    let n = 0;
+    const ping = () => {
+      const f = $('#vid-yt-frame');
+      if (!ST.ativo || !ST.ytId || !f || !f.contentWindow || ST.ytPronto || n++ > 20) {
+        clearInterval(ST.ytPingTimer);
+        ST.ytPingTimer = 0;
+        return;
+      }
+      f.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: 1, channel: 'widget' }), '*');
+      ytCmd('addEventListener', ['onStateChange']);
+    };
+    ST.ytPingTimer = setInterval(ping, 500);
+    ping();
+  }
+
+  function atualizarBarraCinema() {
+    const prog = $('#vid-ctrl-prog');
+    const tempo = $('#vid-ctrl-tempo');
+    const playBt = $('#vid-ctrl-play');
+    const muteBt = $('#vid-ctrl-mute');
+    const velBt = $('#vid-ctrl-vel');
+
+    let cur = 0, dur = 0, tocando = false, mudo = false, vel = 1;
+    if (ST.demo) {
+      cur = ST.demoT; dur = DEMO_DURACAO; tocando = ST.demoPlay; vel = ST.demoVel;
+    } else if (ST.ytId) {
+      cur = ST.ytTempo;
+      dur = ST.ytDur || (ST.cues.length ? ST.cues[ST.cues.length - 1].fim : 0);
+      tocando = ST.ytTocando; mudo = ST.ytMuted; vel = ST.ytVel;
+    } else if (ST.audioFich) {
+      const a = $('#vid-audio-player');
+      if (a) { cur = a.currentTime || 0; dur = a.duration || 0; tocando = !a.paused; mudo = a.muted; vel = a.playbackRate || 1; }
+    } else {
+      const v = $('#vid-player');
+      if (v) { cur = v.currentTime || 0; dur = v.duration || 0; tocando = !v.paused; mudo = v.muted; vel = v.playbackRate || 1; }
+    }
+
+    if (prog && dur > 0) prog.value = String(Math.round(Math.max(0, Math.min(1, cur / dur)) * 1000));
+    if (tempo) tempo.textContent = fmtTempo(cur) + (dur > 0 ? ' / ' + fmtTempo(dur) : '');
+    if (playBt) {
+      playBt.textContent = tocando ? '⏸' : '▶';
+      playBt.setAttribute('aria-label', tocando ? 'Pausar vídeo' : 'Reproduzir vídeo');
+    }
+    if (muteBt) muteBt.textContent = mudo ? '🔇' : '🔊';
+    if (velBt) velBt.textContent = String(vel).replace('.', ',') + '×';
+  }
+
+  function mostrarPoster(mostrar, thumb, titulo, info) {
+    const p = $('#vid-poster');
+    if (!p) return;
+    p.hidden = !mostrar;
+    if (!mostrar) return;
+    const img = $('#vid-poster-img');
+    const tit = $('#vid-poster-tit');
+    const badge = $('#vid-poster-badge');
+    if (img && thumb) img.src = thumb;
+    if (tit) tit.textContent = titulo || '';
+    if (badge) badge.textContent = info || '';
+  }
+
+  async function carregarLink(urlForcada, tituloForcado, resumoForcado) {
+    const inp = $('#vid-yt-url');
+    const url = (urlForcada || (inp ? inp.value.trim() : '')).trim();
+    if (!url) { setStatus('Cola um link do YouTube ou endereço directo de vídeo/áudio (.mp4, .webm, .mp3).', true); return; }
+    if (inp && urlForcada) inp.value = urlForcada;
+
+    const idLocal = extrairYtId(url);
+    if (idLocal) {
+      await carregarYoutube(url, tituloForcado, resumoForcado);
+      return;
+    }
+
+    if (/^https?:\/\//i.test(url)) {
+      limparMidiaInterna();
+      ST.urlDireta = url;
+      const ehAudio = /\.(mp3|wav|ogg|opus|m4a|aac|flac)(?:\?|$)/i.test(url);
+      ST.videoNome = tituloForcado || url.split('/').pop().split('?')[0] || 'Vídeo por link';
+      const drop = $('#vid-dropzone');
+      const palco = $('#vid-cinema-palco');
+      const player = $('#vid-player');
+      const audioBox = $('#vid-audio-box');
+      const audioPlayer = $('#vid-audio-player');
+      const nome = $('#vid-nome');
+      const limparBtn = $('#vid-limpar');
+      if (drop) drop.hidden = true;
+      if (palco) palco.hidden = false;
+      if (limparBtn) limparBtn.hidden = false;
+      if (nome) nome.textContent = ST.videoNome;
+      mostrarPoster(false);
+
+      if (ehAudio && audioBox && audioPlayer) {
+        audioBox.hidden = false;
+        audioPlayer.src = url;
+      } else if (player) {
+        player.hidden = false;
+        player.controls = false;
+        player.src = url;
+        player.load();
+        player.addEventListener('loadeddata', () => {
+          try {
+            if (!player.videoWidth || !player.videoHeight) return;
+            const fc = document.createElement('canvas');
+            fc.width = 320; fc.height = 180;
+            fc.getContext('2d').drawImage(player, 0, 0, 320, 180);
+            atualizarThumbAtual(fc.toDataURL('image/jpeg', 0.8));
+          } catch (e) { /* CORS */ }
+        }, { once: true });
+      }
+      await montarAvatarNoOverlay();
+      if (resumoForcado) {
+        ST.cues = cuesDeResumo(resumoForcado);
+        pintarListaFalas();
+        irParaFala(0);
+      } else {
+        pintarListaFalas();
+        setStatus('Link carregado no leitor Viva Surdo! Cola texto/legendas ou liga o Microfone para sinalizar.');
+      }
+      iniciarLoop();
+      return;
+    }
+
+    setStatus('Link inválido. Cola um link do YouTube ou endereço http(s) de vídeo/áudio.', true);
+  }
+
   async function carregarYoutube(urlForcada, tituloForcado, resumoForcado) {
     const inp = $('#vid-yt-url');
     const url = urlForcada || (inp ? inp.value.trim() : '');
@@ -889,9 +1205,14 @@
     }
 
     limparMidiaInterna();
+    const seq = ST.cargaSeq;
     ST.ytId = idLocal;
     ST.ytTempo = 0;
+    ST.ytDur = 0;
     ST.ytTocando = false;
+    ST.ytVel = 1;
+    ST.ytMuted = false;
+    ST.ytPronto = false;
     ST.videoNome = tituloForcado || ('YouTube · ' + idLocal);
 
     const drop = $('#vid-dropzone');
@@ -913,53 +1234,71 @@
     if (limparBtn) limparBtn.hidden = false;
     if (nome) nome.textContent = ST.videoNome;
 
+    const thumbUrl = 'https://i.ytimg.com/vi/' + encodeURIComponent(idLocal) + '/hqdefault.jpg';
+    mostrarPoster(true, thumbUrl, ST.videoNome, 'A procurar transcrição…');
+    atualizarThumbAtual(thumbUrl);
+    $$('[data-vid-preset]').forEach(el => el.classList.toggle('on', el.dataset.vidPreset === 'yt:' + idLocal));
+
     if (ytFrame) {
+      ytFrame.onload = () => iniciarHandshakeYt();
       ytFrame.src = 'https://www.youtube.com/embed/' + encodeURIComponent(idLocal) +
-        '?enablejsapi=1&rel=0&playsinline=1&origin=' + encodeURIComponent(location.origin);
+        '?controls=0&modestbranding=1&rel=0&iv_load_policy=3&disablekb=1&fs=0&playsinline=1&enablejsapi=1&origin=' +
+        encodeURIComponent(location.origin);
     }
 
-    setStatus('A carregar o vídeo do YouTube e a procurar legendas online…');
+    setStatus('A carregar o vídeo e a extrair transcrição automática…');
     const bt = $('#vid-yt-btn');
     if (bt) bt.disabled = true;
 
     await montarAvatarNoOverlay();
+    if (!ST.ativo || seq !== ST.cargaSeq) return;
 
     try {
       const r = await fetch('api/youtube?v=' + encodeURIComponent(url));
+      if (!ST.ativo || seq !== ST.cargaSeq) return;
       const d = await r.json();
+      if (!ST.ativo || seq !== ST.cargaSeq) return;
       if (d && d.title && !tituloForcado) {
         ST.videoNome = d.title;
         if (nome) nome.textContent = ST.videoNome;
       }
+      if (d && d.duration) ST.ytDur = Number(d.duration) || 0;
       const fallbackResumo = (!d || !d.ok) && resumoForcado ? cuesDeResumo(resumoForcado) : [];
-      ST.legendaNome = (d && d.ok) ? ('YouTube (' + (d.lang || 'pt') + ')') : (fallbackResumo.length ? 'Guia da aula' : '');
+      ST.legendaNome = (d && d.ok) ? ('Transcrição (' + (d.lang || 'pt') + ')') : (fallbackResumo.length ? 'Guia da aula' : '');
       ST.cues = (d && d.ok && Array.isArray(d.cues)) ? d.cues.slice(0, MAX_FALAS) : fallbackResumo;
 
       pintarListaFalas();
       if (d && d.ok && ST.cues.length) {
-        setStatus('Transcrição online carregada (' + ST.cues.length + ' falas · ' + (d.lang || 'pt') + '). Reproduz o vídeo.');
+        mostrarPoster(!ST.ytTocando, thumbUrl, ST.videoNome, 'Transcrição ' + (d.lang || 'PT').toUpperCase() + ' · ' + ST.cues.length + ' falas');
+        setStatus('Transcrição extraída (' + ST.cues.length + ' falas · ' + (d.lang || 'pt') + '). Carrega em ▶ Assistir.');
         irParaFala(0);
       } else if (fallbackResumo.length) {
-        setStatus('Guia de estudo da aula carregado (' + fallbackResumo.length + ' blocos). Podes também ligar o microfone ou carregar .srt.');
+        mostrarPoster(!ST.ytTocando, thumbUrl, ST.videoNome, 'Guia de estudo · ' + fallbackResumo.length + ' blocos');
+        setStatus('Guia de estudo carregado (' + fallbackResumo.length + ' blocos). Podes também ligar o Microfone ou colar texto.');
         irParaFala(0);
       } else {
-        setStatus(((d && d.motivo) || 'Sem legendas públicas.') + ' Podes ligar «Ouvir áudio pelo microfone» ou carregar um .srt.', true);
+        mostrarPoster(!ST.ytTocando, thumbUrl, ST.videoNome, 'Sem legendas públicas · usa Microfone ou Colar texto');
+        setStatus(((d && d.motivo) || 'Sem legendas públicas.') + ' Liga o «Microfone» ou cola texto em «Colar transcrição».', true);
         prepararCueNoOverlay(null);
       }
     } catch (e) {
+      if (!ST.ativo || seq !== ST.cargaSeq) return;
       const fallbackResumo = resumoForcado ? cuesDeResumo(resumoForcado) : [];
       ST.cues = fallbackResumo;
       pintarListaFalas();
       if (fallbackResumo.length) {
+        mostrarPoster(!ST.ytTocando, thumbUrl, ST.videoNome, 'Guia de estudo · ' + fallbackResumo.length + ' blocos');
         setStatus('Vídeo pronto com guia de estudo (' + fallbackResumo.length + ' blocos).');
         irParaFala(0);
       } else {
-        setStatus('Vídeo do YouTube pronto. Usa «Ouvir áudio pelo microfone» ou adiciona um .srt para sinalizar.', true);
+        mostrarPoster(!ST.ytTocando, thumbUrl, ST.videoNome, 'Pronto a reproduzir');
+        setStatus('Vídeo pronto. Usa «Microfone» ou cola um texto para sinalizar.', true);
         prepararCueNoOverlay(null);
       }
     } finally {
       if (bt) bt.disabled = false;
     }
+    atualizarBarraCinema();
     iniciarLoop();
   }
 
@@ -968,9 +1307,21 @@
     if (typeof ev.data !== 'string' || !ev.origin.includes('youtube.com')) return;
     try {
       const msg = JSON.parse(ev.data);
+      if (msg.event === 'onReady') ST.ytPronto = true;
       if (msg.event === 'infoDelivery' && msg.info) {
+        ST.ytPronto = true;
         if (typeof msg.info.currentTime === 'number') ST.ytTempo = msg.info.currentTime;
-        if (typeof msg.info.playerState === 'number') ST.ytTocando = msg.info.playerState === 1;
+        if (typeof msg.info.duration === 'number' && msg.info.duration > 0) ST.ytDur = msg.info.duration;
+        if (typeof msg.info.muted === 'boolean') ST.ytMuted = msg.info.muted;
+        if (typeof msg.info.playbackRate === 'number') ST.ytVel = msg.info.playbackRate;
+        if (typeof msg.info.playerState === 'number') {
+          ST.ytTocando = msg.info.playerState === 1;
+          if (ST.ytTocando) mostrarPoster(false);
+        }
+      } else if (msg.event === 'onStateChange') {
+        ST.ytPronto = true;
+        ST.ytTocando = msg.info === 1;
+        if (ST.ytTocando) mostrarPoster(false);
       }
     } catch (e) { /* ignora */ }
   }
@@ -1100,6 +1451,10 @@
     const dt = ST.lastTs ? Math.min(0.08, (ts - ST.lastTs) / 1000) : 0.016;
     ST.lastTs = ts;
 
+    if (ST.ytId && ST.ytTocando) {
+      ST.ytTempo += dt * (ST.ytVel || 1);
+    }
+
     if (ST.demo && ST.demoPlay) {
       ST.demoT += dt * ST.demoVel;
       if (ST.demoT >= DEMO_DURACAO) {
@@ -1111,7 +1466,7 @@
       desenharCanvasDemo(ST.demoT);
     }
 
-    if (ST.cues.length) {
+    if (ST.cues.length && !ST.sinalPausado) {
       const seg = tempoAtual();
       const idx = procurarCue(seg);
       if (idx !== ST.atual) {
@@ -1128,6 +1483,7 @@
       if (cue) desenharFrameOverlay(cue, seg);
     }
 
+    atualizarBarraCinema();
     if (ST.gravando) desenharComposicao();
 
     ST.raf = requestAnimationFrame(loopPrincipal);
@@ -1279,10 +1635,12 @@
   }
 
   function limparMidiaInterna() {
+    ST.cargaSeq++;
     pararDemo();
     pararMic();
     pararScan();
     pararGravacaoVideo();
+    clearInterval(ST.ytPingTimer); ST.ytPingTimer = 0;
     if (ST.limparTrack) { ST.limparTrack(); ST.limparTrack = null; }
     if (ST.ecraStream) {
       ST.ecraStream.getTracks().forEach(t => t.stop());
@@ -1299,7 +1657,8 @@
     if (yt) yt.hidden = true;
     const ytf = $('#vid-yt-frame');
     if (ytf) ytf.src = 'about:blank';
-    ST.ytId = ''; ST.ytTempo = 0; ST.ytTocando = false;
+    mostrarPoster(false);
+    ST.ytId = ''; ST.ytTempo = 0; ST.ytDur = 0; ST.ytTocando = false; ST.ytPronto = false; ST.urlDireta = '';
     ST.video = null; ST.audioFich = null; ST.legenda = null;
     ST.cues = []; ST.atual = -1; ST.cueSig = '';
   }
@@ -1337,10 +1696,21 @@
       player.src = ST.url;
       player.hidden = false;
       player.load();
+      atualizarThumbAtual('');
+      player.addEventListener('loadeddata', () => {
+        try {
+          if (!player.videoWidth || !player.videoHeight) return;
+          const fc = document.createElement('canvas');
+          fc.width = 320; fc.height = 180;
+          fc.getContext('2d').drawImage(player, 0, 0, 320, 180);
+          atualizarThumbAtual(fc.toDataURL('image/jpeg', 0.8));
+        } catch (e) { /* sem frame */ }
+      }, { once: true });
     } else if (audio && audioBox && audioPlayer) {
       ST.url = URL.createObjectURL(audio);
       audioPlayer.src = ST.url;
       audioBox.hidden = false;
+      atualizarThumbAtual('');
       if (audioNome) audioNome.textContent = audio.name;
     }
 
@@ -1417,7 +1787,15 @@
     if (btPlay) btPlay.textContent = ST.demoPlay ? '⏸ Pausar' : '▶ Reproduzir';
 
     desenharCanvasDemo(ST.demoT);
-    setStatus('A reproduzir «' + ST.videoNome + '» com overlay da sinalizadora.');
+    atualizarThumbAtual(gerarFrameThumb(
+      'demo-' + DEMO_TIPO,
+      DEMO_TIPO === 'billy' ? 'Billy Graham — Fé e Esperança' : 'Vídeo Básico — Dia a dia',
+      DEMO_TIPO === 'billy' ? '#1E1B4B' : '#0F294A',
+      DEMO_TIPO === 'billy' ? '#4C1D95' : '#1D5CD6',
+      DEMO_TIPO === 'billy' ? 'PREGAÇÃO · 0 MB' : 'LGA BÁSICO · 0 MB'
+    ));
+    $$('[data-vid-preset]').forEach(el => el.classList.toggle('on', el.dataset.vidPreset === 'demo:' + DEMO_TIPO));
+    setStatus('A reproduzir «' + ST.videoNome + '» com intérprete 3D.');
     await montarAvatarNoOverlay();
     pintarListaFalas();
     irParaFala(0);
@@ -1570,120 +1948,111 @@
   /* ---------------- Vista HTML ---------------- */
   function vista() {
     carregarPrefs();
+    const bibHtml = bibliotecaVideos().map(v => `
+      <button type="button" class="vid-bib-card" data-vid-preset="${esc(v.preset)}" data-vid-titulo="${esc(v.titulo)}" data-vid-resumo="${esc(v.resumo)}">
+        <div class="vid-bib-capa">
+          <img src="${v.thumb}" alt="" loading="lazy">
+          <span class="vid-bib-dur">${esc(v.dur)}</span>
+        </div>
+        <div class="vid-bib-info">
+          <span class="vid-bib-tag">${esc(v.tag)}</span>
+          <strong>${esc(v.titulo)}</strong>
+          <small>${esc(v.sub)}</small>
+        </div>
+      </button>
+    `).join('');
+
     return `
     <section class="entrada vid-topo-sec">
-      <p class="kicker">Vídeos, Filmes, YouTube e Áudios · Overlay 3D</p>
-      <h1>Traduz vídeos, filmes, YouTube e áudios com o boneco por cima.</h1>
-      <p class="sub">Abre um vídeo ou áudio (WhatsApp), cola um link do YouTube (com transcrição online), captura um vídeo ao vivo no ecrã ou grava o próprio vídeo com a sinalizadora 3D aplicada.</p>
+      <p class="kicker">Vídeos, Filmes, YouTube &amp; Áudios · Intérprete 3D</p>
+      <h1>Assiste a vídeos, pregações e filmes com o boneco 3D.</h1>
+      <p class="sub">Escolhe um vídeo abaixo, cola qualquer link do YouTube, abre um ficheiro MP4/MOV ou áudio do WhatsApp, ou captura o ecrã ao vivo.</p>
     </section>
 
-    <section class="vid-presets" aria-label="Vídeos e pregações prontos a ver">
-      <button type="button" class="vid-preset-card" data-vid-preset="demo:basico">
-        <span class="vid-preset-tag">0 MB · LGA</span>
-        <strong>Vídeo Básico — Dia a dia</strong>
-        <small>Saudações, família e escola em sinais</small>
-      </button>
-      <button type="button" class="vid-preset-card" data-vid-preset="demo:billy">
-        <span class="vid-preset-tag">0 MB · Fé</span>
-        <strong>Billy Graham — Fé e Esperança</strong>
-        <small>Pregação traduzida com legendas</small>
-      </button>
-      <button type="button" class="vid-preset-card" data-vid-preset="yt:6ATJ6avomUg" data-vid-titulo="Billy Graham — Quem é Jesus Cristo? (YouTube)" data-vid-resumo="Quem é Jesus Cristo. Hoje falamos sobre fé, esperança, amor e paz no coração. Deus ajuda a família e traz luz para o caminho.">
-        <span class="vid-preset-tag">YouTube · Pregação</span>
-        <strong>Billy Graham — Jesus Cristo</strong>
-        <small>Sermão com overlay da sinalizadora</small>
-      </button>
-      <button type="button" class="vid-preset-card" data-vid-preset="yt:bSnqCqt5-sY" data-vid-titulo="Excel Básico — Aula 1 (YouTube)" data-vid-resumo="Hoje vamos estudar computador e Excel. Aprende a somar números, organizar dinheiro numa tabela, guardar o ficheiro e trabalhar bem.">
-        <span class="vid-preset-tag">YouTube · Trabalho</span>
-        <strong>Excel Básico — Aula 1</strong>
-        <small>Fórmulas, soma e formatação</small>
-      </button>
-    </section>
-
-    <div class="vid-yt-bar" role="search" aria-label="Carregar vídeo do YouTube">
-      <input type="url" id="vid-yt-url" placeholder="Cola um link do YouTube (ex.: https://youtu.be/...)" aria-label="Link do vídeo do YouTube">
-      <button class="bt primario" id="vid-yt-btn" type="button">Carregar YouTube</button>
-    </div>
-
-    <section class="vid-acoes-topo" aria-label="Abrir vídeo, áudio ou ecrã">
-      <label class="bt primario vid-btn-file">
-        Escolher vídeo / áudio / legendas
-        <input type="file" id="vid-files" multiple accept="video/*,audio/*,.mp4,.m4v,.mov,.webm,.ogv,.ogg,.opus,.mp3,.wav,.m4a,.mkv,.avi,.srt,.vtt,.ass,.ssa,text/plain">
-      </label>
-      <label class="bt vid-btn-file">
-        Pasta do filme
-        <input type="file" id="vid-pasta" webkitdirectory directory multiple>
-      </label>
-      <label class="bt vid-btn-file">
-        Adicionar legendas
-        <input type="file" id="vid-sub-so" accept=".srt,.vtt,.ass,.ssa,text/plain">
-      </label>
-      <button class="bt" id="vid-ecra-btn" type="button">Capturar vídeo ao vivo na tela</button>
-      <button class="bt" id="vid-demo-btn" type="button">Vídeo Básico (0 MB)</button>
-      <button class="bt" id="vid-billy-btn" type="button">Billy Graham (0 MB)</button>
-      <button class="bt" id="vid-limpar" type="button" hidden>Fechar</button>
-    </section>
-
-    <p class="recado vid-estado" id="vid-estado" role="status">Escolhe um filme/áudio, cola um link do YouTube, captura o ecrã ou experimenta o filme de exemplo.</p>
-
-    <div class="vid-dropzone" id="vid-dropzone">
-      <div class="vid-drop-ico" aria-hidden="true">🎬</div>
-      <h2>Arrasta um vídeo, filme ou áudio do WhatsApp para aqui</h2>
-      <p>Suporta <strong>MP4, MOV, WebM</strong> (com legendas embutidas 3GPP/tx3g), áudios <strong>.ogg/.opus/.mp3/.wav</strong>, legendas <strong>.srt/.vtt/.ass</strong>, links do <strong>YouTube</strong> e captura ao vivo do ecrã.</p>
-      <div class="vid-drop-acoes">
-        <button class="bt primario" id="vid-demo-btn-2" type="button">Vídeo Básico em LGA (0 MB)</button>
-        <button class="bt" id="vid-billy-btn-2" type="button">Pregação Billy Graham (0 MB)</button>
-      </div>
-    </div>
-
-    <div class="vid-cinema-palco" id="vid-cinema-palco" hidden>
+    <div class="vid-cinema-palco pos-lado" id="vid-cinema-palco" hidden>
       <div class="vid-tela">
-        <video id="vid-player" class="vid-player" controls playsinline preload="metadata" hidden aria-label="Leitor de vídeo"></video>
-        <div class="vid-yt-box" id="vid-yt-box" hidden>
-          <iframe id="vid-yt-frame" class="vid-yt-frame" title="Vídeo do YouTube" allow="autoplay; encrypted-media; fullscreen" allowfullscreen></iframe>
-        </div>
-        <div class="vid-audio-box" id="vid-audio-box" hidden>
-          <p class="vid-audio-nome" id="vid-audio-nome">Nota de áudio</p>
-          <audio id="vid-audio-player" controls aria-label="Leitor de áudio"></audio>
-        </div>
-        <div class="vid-demo-box" id="vid-demo-box" hidden>
-          <canvas id="vid-demo-canvas" width="960" height="540" aria-label="Cena de vídeo de exemplo"></canvas>
-          <div class="vid-demo-barra">
-            <button class="bt primario" id="vid-demo-play" type="button">⏸ Pausar</button>
-            <input type="range" id="vid-demo-prog" min="0" max="1000" value="0" aria-label="Posição do vídeo de exemplo">
-            <span class="vid-demo-tempo" id="vid-demo-tempo">0:00 / 0:26</span>
+        <div class="vid-tela-area">
+          <video id="vid-player" class="vid-player" playsinline preload="metadata" hidden aria-label="Leitor de vídeo"></video>
+          <div class="vid-yt-box" id="vid-yt-box" hidden>
+            <iframe id="vid-yt-frame" class="vid-yt-frame" title="Vídeo do YouTube" allow="autoplay; encrypted-media; fullscreen" allowfullscreen></iframe>
           </div>
+          <div class="vid-audio-box" id="vid-audio-box" hidden>
+            <p class="vid-audio-nome" id="vid-audio-nome">Nota de áudio</p>
+            <audio id="vid-audio-player" controls aria-label="Leitor de áudio"></audio>
+          </div>
+          <div class="vid-demo-box" id="vid-demo-box" hidden>
+            <canvas id="vid-demo-canvas" width="960" height="540" aria-label="Cena de vídeo de exemplo"></canvas>
+          </div>
+          <div class="vid-poster" id="vid-poster" hidden>
+            <img class="vid-poster-img" id="vid-poster-img" alt="">
+            <div class="vid-poster-veu">
+              <span class="vid-poster-badge" id="vid-poster-badge">Pronto a reproduzir</span>
+              <strong class="vid-poster-tit" id="vid-poster-tit"></strong>
+              <button type="button" class="vid-poster-play" id="vid-poster-play">▶ Assistir com Sinais</button>
+            </div>
+          </div>
+          <div class="vid-cc" id="vid-cc" hidden>
+            <p class="vid-cc-txt" id="vid-cc-txt"></p>
+            <div class="vid-cc-chips" id="vid-cc-chips" aria-label="Sinais da fala"></div>
+          </div>
+          <button class="vid-reabrir-ov" id="vid-reabrir-ov" type="button" hidden>Mostrar sinalizadora (O)</button>
         </div>
-        <div class="vid-cc" id="vid-cc" hidden>
-          <p class="vid-cc-txt" id="vid-cc-txt"></p>
-          <div class="vid-cc-chips" id="vid-cc-chips" aria-label="Sinais da fala"></div>
+        <div class="vid-ctrl-bar" id="vid-ctrl-bar" aria-label="Controlos do leitor Viva Surdo">
+          <button type="button" class="vid-ctrl-btn primario" id="vid-ctrl-play" aria-label="Reproduzir vídeo">▶</button>
+          <button type="button" class="vid-ctrl-btn" id="vid-ctrl-recuar" title="Recuar 10s">−10s</button>
+          <button type="button" class="vid-ctrl-btn" id="vid-ctrl-avancar" title="Avançar 10s">+10s</button>
+          <input type="range" class="vid-ctrl-prog" id="vid-ctrl-prog" min="0" max="1000" value="0" aria-label="Progresso do vídeo">
+          <span class="vid-ctrl-tempo" id="vid-ctrl-tempo">0:00</span>
+          <button type="button" class="vid-ctrl-btn" id="vid-ctrl-mute" aria-label="Silenciar áudio">🔊</button>
+          <button type="button" class="vid-ctrl-btn" id="vid-ctrl-vel" title="Velocidade do vídeo">1×</button>
+          <button type="button" class="vid-ctrl-btn" id="vid-ctrl-fs" aria-label="Ecrã inteiro">⛶</button>
         </div>
-        <button class="vid-reabrir-ov" id="vid-reabrir-ov" type="button" hidden>Mostrar sinalizadora (O)</button>
       </div>
 
-      <aside class="vid-overlay pos-br tam-m" id="vid-overlay" aria-label="Janela overlay da sinalizadora 3D">
+      <aside class="vid-overlay tam-m" id="vid-overlay" aria-label="Janela da sinalizadora 3D">
         <div class="vid-ov-cabeca" id="vid-ov-drag" title="Arrasta para mover a janela">
-          <span class="vid-ov-titulo">Agatha · Overlay</span>
+          <span class="vid-ov-titulo">Agatha · Intérprete 3D</span>
           <span class="vid-ov-palavra" id="vid-ov-palavra">Em repouso</span>
           <button class="vid-ov-fechar" id="vid-ov-ocultar" type="button" aria-label="Ocultar janela da sinalizadora" title="Ocultar (O)">×</button>
         </div>
         <div class="vid-ov-palco" id="vid-ov-palco">
           <p class="vid-ov-espera">A preparar sinalizadora 3D…</p>
         </div>
+        <div class="vid-ov-barra" aria-label="Controlos do sinalizador">
+          <span class="vid-ov-glosa" id="vid-ov-glosa">—</span>
+          <div class="vid-ov-acoes">
+            <button type="button" class="vid-ov-mini" id="vid-ov-repetir" title="Repetir frase atual">↻</button>
+            <button type="button" class="vid-ov-mini" id="vid-ov-vel" title="Velocidade dos sinais">1×</button>
+            <button type="button" class="vid-ov-mini" id="vid-ov-pausa" title="Pausar/retomar sinais">⏸</button>
+          </div>
+        </div>
       </aside>
     </div>
 
+    <div class="vid-dropzone" id="vid-dropzone" hidden>
+      <div class="vid-drop-ico" aria-hidden="true">🎬</div>
+      <h2>Arrasta um vídeo, filme ou áudio do WhatsApp para aqui</h2>
+      <p>Suporta <strong>MP4, MOV, WebM</strong>, áudios <strong>.ogg/.opus/.mp3/.wav</strong>, legendas <strong>.srt/.vtt/.ass</strong> e links do <strong>YouTube</strong>.</p>
+      <div class="vid-drop-acoes">
+        <button class="bt primario" id="vid-demo-btn-2" type="button">Vídeo Básico em LGA (0 MB)</button>
+        <button class="bt" id="vid-billy-btn-2" type="button">Pregação Billy Graham (0 MB)</button>
+      </div>
+    </div>
+
+    <p class="recado vid-estado" id="vid-estado" role="status">A carregar leitor de vídeo e intérprete 3D…</p>
+
     <section class="vid-barra" aria-label="Controlos do overlay, áudio e gravação">
-      <div class="vid-barra-grupo">
+      <div class="vid-barra-grupo vid-atual-meta">
+        <img class="vid-atual-thumb" id="vid-atual-thumb" alt="" hidden>
         <span class="vid-barra-rotulo" id="vid-nome">Nenhum filme aberto</span>
       </div>
       <div class="vid-barra-grupo" role="group" aria-label="Posição da janela">
-        <span class="vid-lbl">Posição:</span>
-        <button type="button" class="vid-chip on" data-vid-pos="br">↘ Dir</button>
+        <span class="vid-lbl">Modo:</span>
+        <button type="button" class="vid-chip on" data-vid-pos="lado">◫ Lado a lado</button>
+        <button type="button" class="vid-chip" data-vid-pos="br">↘ Dir</button>
         <button type="button" class="vid-chip" data-vid-pos="bl">↙ Esq</button>
         <button type="button" class="vid-chip" data-vid-pos="tr">↗ Sup</button>
         <button type="button" class="vid-chip" data-vid-pos="tl">↖ Sup</button>
-        <button type="button" class="vid-chip" data-vid-pos="lado">◫ Lado a lado</button>
       </div>
       <div class="vid-barra-grupo" role="group" aria-label="Tamanho da janela">
         <span class="vid-lbl">Tamanho:</span>
@@ -1704,11 +2073,53 @@
       <div class="vid-barra-grupo">
         <button type="button" class="vid-chip on" id="vid-cc-toggle" aria-pressed="true">Legendas CC</button>
         <button type="button" class="vid-chip" id="vid-fullscreen">Ecrã inteiro c/ overlay</button>
-        <button type="button" class="vid-chip" id="vid-scan-btn" aria-pressed="false">Scan de texto no vídeo</button>
-        <button type="button" class="vid-chip" id="vid-mic" aria-pressed="false">Ouvir áudio pelo microfone</button>
+        <button type="button" class="vid-chip" id="vid-scan-btn" aria-pressed="false">Scan de texto</button>
+        <button type="button" class="vid-chip" id="vid-mic" aria-pressed="false">Microfone</button>
         <button type="button" class="vid-chip" id="vid-extrair-audio" disabled>Extrair áudio (.wav)</button>
-        <button type="button" class="vid-chip" id="vid-gravar-boneco" disabled>Gravar vídeo com boneco (.webm)</button>
+        <button type="button" class="vid-chip" id="vid-gravar-boneco" disabled>Gravar com boneco (.webm)</button>
+        <button type="button" class="vid-chip" id="vid-limpar" hidden>Fechar vídeo</button>
       </div>
+    </section>
+
+    <div class="vid-tabs" role="tablist" aria-label="Escolher fonte de vídeo">
+      <button type="button" class="vid-tab on" role="tab" aria-selected="true" data-vid-tab="bib">Biblioteca &amp; YouTube</button>
+      <button type="button" class="vid-tab" role="tab" aria-selected="false" data-vid-tab="ficheiro">Vídeo Local &amp; Áudio WhatsApp</button>
+      <button type="button" class="vid-tab" role="tab" aria-selected="false" data-vid-tab="ecra">Ecrã ao Vivo &amp; Demos 0 MB</button>
+    </div>
+
+    <section class="vid-tab-painel" id="vid-tab-bib">
+      <div class="vid-yt-bar" role="search" aria-label="Carregar link de vídeo ou YouTube" style="margin-top:0">
+        <input type="url" id="vid-yt-url" placeholder="Cola qualquer link do YouTube ou URL directo (.mp4, .webm, .mp3)…" aria-label="Link do vídeo ou áudio">
+        <button class="bt primario" id="vid-yt-btn" type="button">Extrair &amp; Carregar</button>
+      </div>
+      <div class="vid-bib-grid">${bibHtml}</div>
+    </section>
+
+    <section class="vid-tab-painel" id="vid-tab-ficheiro" hidden>
+      <div class="vid-acoes-topo" style="margin-top:0">
+        <label class="bt primario vid-btn-file">
+          Escolher vídeo / áudio WhatsApp / legendas
+          <input type="file" id="vid-files" multiple accept="video/*,audio/*,.mp4,.m4v,.mov,.webm,.ogv,.ogg,.opus,.mp3,.wav,.m4a,.mkv,.avi,.srt,.vtt,.ass,.ssa,text/plain">
+        </label>
+        <label class="bt vid-btn-file">
+          Pasta do filme
+          <input type="file" id="vid-pasta" webkitdirectory directory multiple>
+        </label>
+        <label class="bt vid-btn-file">
+          Adicionar legendas (.srt/.vtt)
+          <input type="file" id="vid-sub-so" accept=".srt,.vtt,.ass,.ssa,text/plain">
+        </label>
+      </div>
+      <p class="dica" style="margin:10px 0 0">Ao abrir um vídeo local, capturamos automaticamente um fotograma de miniatura, lemos legendas embutidas (tx3g) e libertamos «Extrair áudio (.wav)» e «Gravar com boneco (.webm)».</p>
+    </section>
+
+    <section class="vid-tab-painel" id="vid-tab-ecra" hidden>
+      <div class="vid-acoes-topo" style="margin-top:0">
+        <button class="bt primario" id="vid-ecra-btn" type="button">Capturar vídeo ao vivo na tela</button>
+        <button class="bt" id="vid-demo-btn" type="button">Vídeo Básico LGA (0 MB)</button>
+        <button class="bt" id="vid-billy-btn" type="button">Billy Graham (0 MB)</button>
+      </div>
+      <p class="dica" style="margin:10px 0 0">Captura qualquer vídeo ou chamada ao vivo no ecrã e activa «Scan de texto» ou «Microfone» na barra acima.</p>
     </section>
 
     <section class="vid-painel-falas" aria-label="Falas do vídeo">
@@ -1720,8 +2131,16 @@
         </div>
         <div class="vid-falas-exp">
           <input class="vid-busca" id="vid-busca" type="search" placeholder="Procurar fala…" aria-label="Procurar fala no vídeo">
+          <button class="bt" id="vid-colar-btn" type="button">Colar texto / transcrição</button>
           <button class="bt" id="vid-exportar" type="button" disabled>Exportar glosas (.txt)</button>
           <button class="bt" id="vid-exportar-srt" type="button" disabled>Exportar .srt</button>
+        </div>
+      </div>
+      <div class="vid-colar-box" id="vid-colar-box" hidden>
+        <textarea id="vid-colar-txt" rows="4" placeholder="Cola aqui qualquer texto ou legenda de um vídeo para a Agatha sinalizar em blocos sincronizados…"></textarea>
+        <div class="vid-colar-acoes">
+          <button class="bt primario" id="vid-colar-aplicar" type="button">Aplicar ao vídeo</button>
+          <button class="bt" id="vid-colar-fechar" type="button">Cancelar</button>
         </div>
       </div>
       <ul class="vid-lista" id="vid-cues" aria-label="Lista de falas">
@@ -1750,12 +2169,135 @@
     aplicarEstiloOverlay();
     ligarArrastoOverlay();
 
-    $('#vid-yt-btn')?.addEventListener('click', () => carregarYoutube());
-    $('#vid-yt-url')?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); carregarYoutube(); } });
+    $('#vid-yt-btn')?.addEventListener('click', () => carregarLink());
+    $('#vid-yt-url')?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); carregarLink(); } });
     $('#vid-ecra-btn')?.addEventListener('click', capturarEcraAoVivo);
     $('#vid-scan-btn')?.addEventListener('click', alternarScan);
     $('#vid-extrair-audio')?.addEventListener('click', extrairAudioWav);
     $('#vid-gravar-boneco')?.addEventListener('click', iniciarGravacaoVideo);
+
+    const alternarReproducao = () => {
+      if (ST.demo) {
+        if (ST.demoT >= DEMO_DURACAO - 0.1) ST.demoT = 0;
+        ST.demoPlay = !ST.demoPlay;
+      } else if (ST.ytId) {
+        mostrarPoster(false);
+        ytCmd(ST.ytTocando ? 'pauseVideo' : 'playVideo');
+        ST.ytTocando = !ST.ytTocando;
+      } else if (ST.audioFich) {
+        const a = $('#vid-audio-player');
+        if (a && a.src) { if (a.paused) a.play().catch(() => {}); else a.pause(); }
+      } else {
+        const v = $('#vid-player');
+        if (v && (v.src || v.srcObject)) { if (v.paused) v.play().catch(() => {}); else v.pause(); }
+      }
+      atualizarBarraCinema();
+    };
+    const saltarSegundos = (delta) => {
+      if (ST.demo) {
+        ST.demoT = Math.max(0, Math.min(DEMO_DURACAO, ST.demoT + delta));
+        desenharCanvasDemo(ST.demoT);
+      } else if (ST.ytId) {
+        const novo = Math.max(0, ST.ytTempo + delta);
+        ST.ytTempo = novo;
+        ytCmd('seekTo', [novo, true]);
+      } else if (ST.audioFich) {
+        const a = $('#vid-audio-player');
+        if (a && a.src) a.currentTime = Math.max(0, (a.currentTime || 0) + delta);
+      } else {
+        const v = $('#vid-player');
+        if (v && v.src) v.currentTime = Math.max(0, (v.currentTime || 0) + delta);
+      }
+      atualizarBarraCinema();
+    };
+
+    $('#vid-poster-play')?.addEventListener('click', alternarReproducao);
+    $('#vid-ctrl-play')?.addEventListener('click', alternarReproducao);
+    $('#vid-ctrl-recuar')?.addEventListener('click', () => saltarSegundos(-10));
+    $('#vid-ctrl-avancar')?.addEventListener('click', () => saltarSegundos(10));
+    $('#vid-ctrl-prog')?.addEventListener('input', (e) => {
+      const ratio = Number(e.target.value) / 1000;
+      if (ST.demo) {
+        ST.demoT = ratio * DEMO_DURACAO;
+        desenharCanvasDemo(ST.demoT);
+      } else if (ST.ytId) {
+        const dur = ST.ytDur || (ST.cues.length ? ST.cues[ST.cues.length - 1].fim : 60);
+        ST.ytTempo = ratio * dur;
+        ytCmd('seekTo', [ST.ytTempo, true]);
+      } else if (ST.audioFich) {
+        const a = $('#vid-audio-player');
+        if (a && a.duration) a.currentTime = ratio * a.duration;
+      } else {
+        const v = $('#vid-player');
+        if (v && v.duration) v.currentTime = ratio * v.duration;
+      }
+      atualizarBarraCinema();
+    });
+    $('#vid-ctrl-mute')?.addEventListener('click', () => {
+      if (ST.ytId) {
+        ytCmd(ST.ytMuted ? 'unMute' : 'mute');
+        ST.ytMuted = !ST.ytMuted;
+      } else if (ST.audioFich) {
+        const a = $('#vid-audio-player');
+        if (a) a.muted = !a.muted;
+      } else {
+        const v = $('#vid-player');
+        if (v) v.muted = !v.muted;
+      }
+      atualizarBarraCinema();
+    });
+    $('#vid-ctrl-vel')?.addEventListener('click', () => {
+      const opcoes = [0.75, 1, 1.25, 1.5];
+      const atual = ST.demo ? ST.demoVel : (ST.ytId ? ST.ytVel : (($('#vid-player')?.playbackRate) || 1));
+      const prox = opcoes[(opcoes.indexOf(atual) + 1) % opcoes.length] || 1;
+      if (ST.demo) ST.demoVel = prox;
+      else if (ST.ytId) { ST.ytVel = prox; ytCmd('setPlaybackRate', [prox]); }
+      else if (ST.audioFich) { const a = $('#vid-audio-player'); if (a) a.playbackRate = prox; }
+      else { const v = $('#vid-player'); if (v) v.playbackRate = prox; }
+      atualizarBarraCinema();
+    });
+    $('#vid-ctrl-fs')?.addEventListener('click', async () => {
+      const box = $('#vid-cinema-palco');
+      if (!box) return;
+      try { if (document.fullscreenElement) await document.exitFullscreen(); else await box.requestFullscreen(); }
+      catch (e) { box.classList.toggle('cheio'); }
+    });
+
+    $('#vid-ov-repetir')?.addEventListener('click', () => {
+      if (ST.atual >= 0) irParaFala(ST.atual);
+    });
+    $('#vid-ov-vel')?.addEventListener('click', (e) => {
+      const opcoes = [0.75, 1, 1.25];
+      ST.sinalVel = opcoes[(opcoes.indexOf(ST.sinalVel) + 1) % opcoes.length] || 1;
+      e.target.textContent = String(ST.sinalVel).replace('.', ',') + '×';
+    });
+    $('#vid-ov-pausa')?.addEventListener('click', (e) => {
+      ST.sinalPausado = !ST.sinalPausado;
+      e.target.textContent = ST.sinalPausado ? '▶' : '⏸';
+    });
+
+    $('#vid-colar-btn')?.addEventListener('click', () => {
+      const box = $('#vid-colar-box');
+      if (box) box.hidden = !box.hidden;
+    });
+    $('#vid-colar-fechar')?.addEventListener('click', () => {
+      const box = $('#vid-colar-box');
+      if (box) box.hidden = true;
+    });
+    $('#vid-colar-aplicar')?.addEventListener('click', () => {
+      const txt = ($('#vid-colar-txt')?.value || '').trim();
+      if (!txt) return;
+      const srt = parseLegendas(txt);
+      ST.cues = srt.length ? srt.slice(0, MAX_FALAS) : cuesDeResumo(txt);
+      ST.atual = -1; ST.cueSig = '';
+      const box = $('#vid-colar-box');
+      if (box) box.hidden = true;
+      pintarListaFalas();
+      if (ST.cues.length) {
+        irParaFala(0);
+        setStatus('Transcrição aplicada (' + ST.cues.length + ' falas sincronizadas com a sinalizadora).');
+      }
+    });
 
     $('#vid-files')?.addEventListener('change', (e) => { abrirFicheiros(e.target.files); e.target.value = ''; });
     $('#vid-pasta')?.addEventListener('change', (e) => { abrirFicheiros(e.target.files); e.target.value = ''; });
@@ -1786,7 +2328,22 @@
     if (q.get('demo') === 'billy') iniciarDemo('billy');
     else if (q.get('demo') === 'basico') iniciarDemo('basico');
     else if (q.get('yt')) carregarYoutube(q.get('yt'), q.get('titulo') || '', q.get('resumo') || '');
-    else iniciarDemo('basico');
+    else carregarYoutube('6ATJ6avomUg', 'Billy Graham — Quem é Jesus Cristo? (Legendado PT)', 'Quem é Jesus Cristo. Hoje falamos sobre fé, esperança, amor e paz no coração. Deus ajuda a família e traz luz para o caminho.');
+
+    $$('[data-vid-tab]').forEach((tb) => {
+      tb.addEventListener('click', () => {
+        const k = tb.dataset.vidTab;
+        $$('[data-vid-tab]').forEach(x => {
+          const on = x === tb;
+          x.classList.toggle('on', on);
+          x.setAttribute('aria-selected', String(on));
+        });
+        ['bib', 'ficheiro', 'ecra'].forEach((id) => {
+          const p = $('#vid-tab-' + id);
+          if (p) p.hidden = id !== k;
+        });
+      });
+    });
 
     $$('[data-vid-preset]').forEach((bt) => {
       bt.addEventListener('click', () => {
@@ -1796,6 +2353,7 @@
         else if (p.startsWith('yt:')) {
           carregarYoutube(p.slice(3), bt.dataset.vidTitulo || '', bt.dataset.vidResumo || '');
         }
+        window.scrollTo({ top: 0, behavior: 'smooth' });
       });
     });
 

@@ -1,10 +1,11 @@
 /* GET /api/youtube?v=<id_ou_url>
-   Extrai legendas/transcrição pública de um vídeo do YouTube para sincronizar
-   a sinalizadora 3D no modo Vídeos e Filmes.                               */
+   Extrai legendas/transcrição pública de um vídeo do YouTube (Innertube ANDROID +
+   timedtext format="3" / json3 / xml) e agrupa em frases fluidas para sincronizar
+   a sinalizadora 3D no modo Vídeos e Filmes.                                  */
 'use strict';
 
 const MAX_FALAS = 1200;
-const TEMPO_LIMITE = 12000;
+const TEMPO_LIMITE = 14000;
 
 function extrairId(entrada) {
   const s = String(entrada || '').trim();
@@ -46,9 +47,30 @@ function parseJson3(json) {
     const texto = decodificarEntidades(ev.segs.map(s => s.utf8 || '').join(' '));
     if (!texto) continue;
     const ini = (Number(ev.tStartMs) || 0) / 1000;
-    const dur = Math.max(0.5, (Number(ev.dDurationMs) || 2400) / 1000);
+    const dur = Math.max(0.4, (Number(ev.dDurationMs) || 2400) / 1000);
     out.push({ ini, fim: ini + dur, texto });
-    if (out.length >= MAX_FALAS) break;
+  }
+  return out;
+}
+
+/* XML timedtext format="3": <p t="1230" d="2400"><s>palavra</s>...</p> (em ms) */
+function parseTimedText3(xml) {
+  const out = [];
+  const re = /<p\b([^>]*)>([\s\S]*?)<\/p>/g;
+  let m;
+  while ((m = re.exec(xml))) {
+    const attrs = m[1];
+    const tM = attrs.match(/\bt="(\d+)"/);
+    if (!tM) continue;
+    const dM = attrs.match(/\bd="(\d+)"/);
+    const ini = Number(tM[1]) / 1000;
+    const dur = Math.max(0.4, (dM ? Number(dM[1]) : 2400) / 1000);
+    const inner = m[2];
+    const segs = [...inner.matchAll(/<s\b[^>]*>([\s\S]*?)<\/s>/g)].map(x => x[1]);
+    const raw = segs.length ? segs.join(' ') : inner;
+    const texto = decodificarEntidades(raw);
+    if (!texto) continue;
+    out.push({ ini, fim: ini + dur, texto });
   }
   return out;
 }
@@ -62,13 +84,61 @@ function parseXml(xml) {
     const s = attrs.match(/\bstart="([^"]+)"/);
     const d = attrs.match(/\bdur="([^"]+)"/);
     const ini = s ? Number(s[1]) : 0;
-    const dur = Math.max(0.5, d ? Number(d[1]) : 2.5);
+    const dur = Math.max(0.4, d ? Number(d[1]) : 2.5);
     const texto = decodificarEntidades(m[2]);
     if (!texto) continue;
     out.push({ ini, fim: ini + dur, texto });
-    if (out.length >= MAX_FALAS) break;
   }
   return out;
+}
+
+function limparTextoFala(s) {
+  return String(s || '')
+    .replace(/\[(?:m[úu]sica|music|aplausos|applause|risos|laughter|som|sound)[^\]]*\]/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function agruparCues(brutos) {
+  const limpos = [];
+  for (const c of brutos) {
+    const texto = limparTextoFala(c.texto);
+    if (!texto) continue;
+    const prev = limpos[limpos.length - 1];
+    if (prev && prev.texto.toLowerCase() === texto.toLowerCase() && Math.abs(c.ini - prev.ini) < 2.0) {
+      prev.fim = Math.max(prev.fim, c.fim);
+      continue;
+    }
+    limpos.push({ ini: c.ini, fim: Math.max(c.ini + 0.5, c.fim), texto });
+  }
+
+  const out = [];
+  let acc = null;
+  for (const c of limpos) {
+    if (!acc) {
+      acc = { ini: c.ini, fim: c.fim, texto: c.texto };
+      continue;
+    }
+    const pausa = c.ini - acc.fim;
+    const proxLen = acc.texto.length + 1 + c.texto.length;
+    const durAcc = Math.max(c.fim, acc.fim) - acc.ini;
+    const fechaPont = /[.!?…]$/.test(acc.texto);
+    if (!fechaPont && pausa <= 1.0 && proxLen <= 95 && durAcc <= 5.5) {
+      acc.texto = acc.texto + ' ' + c.texto;
+      acc.fim = Math.max(acc.fim, c.fim);
+    } else {
+      if (acc.fim - acc.ini < 1.2) acc.fim = Math.min(c.ini, acc.ini + 1.8);
+      out.push(acc);
+      if (out.length >= MAX_FALAS) { acc = null; break; }
+      acc = { ini: c.ini, fim: c.fim, texto: c.texto };
+    }
+  }
+  if (acc && out.length < MAX_FALAS) out.push(acc);
+  return out.map(c => ({
+    ini: Math.round(c.ini * 100) / 100,
+    fim: Math.round(Math.max(c.ini + 0.8, c.fim) * 100) / 100,
+    texto: c.texto,
+  }));
 }
 
 function escolherFaixa(tracks) {
@@ -93,47 +163,84 @@ async function obterLegendasYoutube(entrada) {
   try {
     const resp = await fetch('https://www.youtube.com/watch?v=' + id + '&hl=pt', {
       headers: {
-        'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36',
+        'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
         'accept-language': 'pt-PT,pt;q=0.9,en;q=0.7',
+        'cookie': 'CONSENT=YES+cb.20210328-17-p0.pt+FX+999',
       },
       signal: ctrl.signal,
     });
     if (!resp.ok) return { ok: false, id, motivo: 'O YouTube recusou o pedido (' + resp.status + ').' };
     const html = await resp.text();
     const tituloM = html.match(/<title>([^<]+)<\/title>/i);
-    const title = tituloM ? decodificarEntidades(tituloM[1].replace(/\s*-\s*YouTube\s*$/i, '')) : 'Vídeo do YouTube';
+    let title = tituloM ? decodificarEntidades(tituloM[1].replace(/\s*-\s*YouTube\s*$/i, '')) : 'Vídeo do YouTube';
+    let duration = 0;
+    const durHtmlM = html.match(/"lengthSeconds":"(\d+)"/);
+    if (durHtmlM) duration = Number(durHtmlM[1]) || 0;
 
-    const capM = html.match(/"captionTracks"\s*:\s*(\[[\s\S]*?\])\s*,\s*"/);
-    if (!capM) {
-      return { ok: false, id, title, motivo: 'Este vídeo não tem legendas ou transcrição pública no YouTube.' };
+    let tracks = [];
+    const keyM = html.match(/"INNERTUBE_API_KEY":"([^"]+)"/);
+    if (keyM) {
+      try {
+        const itResp = await fetch('https://www.youtube.com/youtubei/v1/player?key=' + keyM[1], {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            context: { client: { clientName: 'ANDROID', clientVersion: '20.10.38', androidSdkVersion: 30, hl: 'pt' } },
+            videoId: id,
+          }),
+          signal: ctrl.signal,
+        });
+        if (itResp.ok) {
+          const itJson = await itResp.json();
+          const itCaps = itJson?.captions?.playerCaptionsTracklistRenderer?.captionTracks;
+          if (Array.isArray(itCaps) && itCaps.length) tracks = itCaps;
+          if (itJson?.videoDetails?.title) title = String(itJson.videoDetails.title);
+          if (itJson?.videoDetails?.lengthSeconds) duration = Number(itJson.videoDetails.lengthSeconds) || duration;
+        }
+      } catch (e) { /* tenta fallback pelo HTML */ }
     }
-    let tracks;
-    try { tracks = JSON.parse(capM[1]); } catch (e) { tracks = []; }
+
+    if (!tracks.length) {
+      const capM = html.match(/"captionTracks"\s*:\s*(\[[\s\S]*?\])\s*,\s*"/);
+      if (capM) {
+        try { tracks = JSON.parse(capM[1]); } catch (e) { tracks = []; }
+      }
+    }
+
+    if (!tracks.length) {
+      return { ok: false, id, title, duration, motivo: 'Este vídeo não tem legendas ou transcrição pública no YouTube.' };
+    }
+
     const escolha = escolherFaixa(tracks);
     if (!escolha || !escolha.track || !escolha.track.baseUrl) {
-      return { ok: false, id, title, motivo: 'Nenhuma faixa de legendas legível foi encontrada.' };
+      return { ok: false, id, title, duration, motivo: 'Nenhuma faixa de legendas legível foi encontrada.' };
     }
 
-    let url = escolha.track.baseUrl + '&fmt=json3';
-    if (escolha.traduzida && escolha.track.isTranslatable) url += '&tlang=pt';
+    let url = escolha.track.baseUrl;
+    if (!/[?&]fmt=/.test(url)) url += (url.includes('?') ? '&' : '?') + 'fmt=json3';
+    if (escolha.traduzida && escolha.track.isTranslatable && !/[?&]tlang=/.test(url)) url += '&tlang=pt';
 
     const subResp = await fetch(url, { signal: ctrl.signal });
-    if (!subResp.ok) return { ok: false, id, title, motivo: 'Falha ao descarregar as legendas (' + subResp.status + ').' };
+    if (!subResp.ok) return { ok: false, id, title, duration, motivo: 'Falha ao descarregar as legendas (' + subResp.status + ').' };
     const corpo = await subResp.text();
 
-    let cues = [];
+    let brutos = [];
     if (corpo.trim().startsWith('{')) {
-      try { cues = parseJson3(JSON.parse(corpo)); } catch (e) { cues = []; }
+      try { brutos = parseJson3(JSON.parse(corpo)); } catch (e) { brutos = []; }
     }
-    if (!cues.length) cues = parseXml(corpo);
+    if (!brutos.length && /<p\b[^>]*\bt="/.test(corpo)) brutos = parseTimedText3(corpo);
+    if (!brutos.length) brutos = parseXml(corpo);
+
+    const cues = agruparCues(brutos);
     if (!cues.length) {
-      return { ok: false, id, title, motivo: 'As legendas deste vídeo vieram vazias.' };
+      return { ok: false, id, title, duration, motivo: 'As legendas deste vídeo vieram vazias.' };
     }
 
     return {
       ok: true,
       id,
       title,
+      duration: duration || Math.ceil(cues[cues.length - 1].fim),
       lang: escolha.traduzida ? 'pt (traduzida)' : (escolha.track.languageCode || 'pt'),
       cues,
     };
