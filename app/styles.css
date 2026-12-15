@@ -2123,7 +2123,7 @@ html.modo-clicar-sinal main .vid-cue-x:hover {
 }
 .vid-poster-play:hover { background: #2563EB; transform: scale(1.03); }
 .vid-ctrl-bar {
-  display: flex; align-items: center; gap: 8px; padding: 8px 12px;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px;
   background: #0F172A; border-top: 1px solid rgba(255,255,255,.14); color: #F1F5F9;
 }
 .vid-ctrl-btn {
@@ -2132,7 +2132,7 @@ html.modo-clicar-sinal main .vid-cue-x:hover {
   font: 800 11.5px/1 var(--mono); cursor: pointer;
 }
 .vid-ctrl-btn.primario { background: #2563EB; border-color: #60A5FA; }
-.vid-ctrl-prog { flex: 1 1 auto; min-width: 0; min-height: 28px; accent-color: #60A5FA; cursor: pointer; }
+.vid-ctrl-prog { flex: 1 1 120px; min-width: 110px; min-height: 28px; accent-color: #60A5FA; cursor: pointer; }
 .vid-ctrl-tempo { font: 700 11px/1 var(--mono); color: #CBD5E1; white-space: nowrap; }
 .vid-ov-barra {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
