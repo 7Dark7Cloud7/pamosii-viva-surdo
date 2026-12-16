@@ -1955,17 +1955,36 @@ html.modo-clicar-sinal main .vid-cue-x:hover {
 }
 
 
-/* ---------------- Academia Viva Surdo (Home + Cursos + Vídeos) ---------------- */
+/* ---------------- Academia Viva Surdo (3D Parallax Hero + Hub + Cursos + Vídeos) ---------------- */
+.hero-3d-wrap {
+  perspective: 1100px;
+}
 .acad-hero-banner {
+  position: relative; overflow: hidden;
   display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 20px; align-items: center;
-  padding: clamp(18px, 3vw, 26px);
-  border: 2px solid var(--line); border-radius: 22px;
+  padding: clamp(20px, 3.2vw, 30px);
+  border: 2px solid var(--line); border-radius: 24px;
   background: linear-gradient(135deg, var(--surface) 0%, var(--brand-soft) 100%);
-  box-shadow: 0 4px 0 var(--line-strong);
+  box-shadow: 0 12px 30px rgba(15, 23, 42, .08), 0 4px 0 var(--line-strong);
+  transform-style: preserve-3d;
+  transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+  transition: transform .18s ease-out;
+}
+.hero-3d-orb {
+  position: absolute; right: -60px; top: -60px; width: 260px; height: 260px;
+  border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle, rgba(29, 92, 214, .18) 0%, rgba(2, 132, 199, 0) 70%);
+  transform: translate3d(var(--px, 0px), var(--py, 0px), -10px);
+  transition: transform .22s ease-out;
 }
 [data-tema-escuro] .acad-hero-banner {
   background: linear-gradient(135deg, var(--surface) 0%, #162D47 100%);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, .32), 0 4px 0 var(--line-strong);
 }
+[data-tema-escuro] .hero-3d-orb {
+  background: radial-gradient(circle, rgba(56, 189, 248, .22) 0%, rgba(56, 189, 248, 0) 70%);
+}
+.acad-hero-copy { position: relative; transform: translateZ(18px); }
 .acad-hero-copy .kicker { margin-bottom: 10px; }
 .acad-hero-copy h1 {
   font-weight: 900; font-size: clamp(26px, 3.8vw, 40px); line-height: 1.08; letter-spacing: -.03em;
@@ -1986,8 +2005,45 @@ html.modo-clicar-sinal main .vid-cue-x:hover {
 [data-tema-escuro] .fonte-seta { color: #93C5FD; }
 [data-tema-escuro] .vid-tab.on { color: var(--brand-ink); }
 .acad-hero-stats {
+  position: relative;
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px;
+  transform: translateZ(26px);
 }
+@media (prefers-reduced-motion: reduce) {
+  .acad-hero-banner, .hero-3d-orb, .acad-hero-copy, .acad-hero-stats { transform: none !important; transition: none !important; }
+}
+
+.hub-sec {
+  margin-top: 24px; padding: 18px;
+  border: 2px solid var(--line); border-radius: 22px;
+  background: var(--surface); box-shadow: 0 4px 0 var(--line-strong);
+}
+.hub-grid {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px;
+}
+.hub-card {
+  display: flex; flex-direction: column; gap: 8px; padding: 16px;
+  border: 2px solid var(--line); border-radius: 18px;
+  background: var(--surface-2); color: var(--ink);
+}
+.hub-tag {
+  align-self: flex-start; padding: 4px 9px; border-radius: 8px;
+  background: var(--brand-soft); color: var(--brand-deep);
+  font: 800 10px/1 var(--mono); text-transform: uppercase;
+}
+[data-tema-escuro] .hub-tag { color: var(--blue); }
+.hub-card h3 { margin: 0; font: 900 1rem/1.2 var(--display); color: var(--ink); }
+.hub-card p { margin: 0; font-size: .88rem; line-height: 1.45; color: var(--ink-soft); }
+.hub-steps {
+  margin: 2px 0 0; padding-left: 18px; display: grid; gap: 4px;
+  font-size: .84rem; line-height: 1.4; color: var(--ink-soft);
+}
+.hub-steps code {
+  padding: 1px 5px; border-radius: 5px; background: var(--surface-3);
+  font: 700 .78rem/1.2 var(--mono); color: var(--ink);
+}
+.hub-acoes { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; padding-top: 6px; }
+@media (max-width: 960px) { .hub-grid { grid-template-columns: 1fr; } }
 .acad-stat {
   display: flex; flex-direction: column; gap: 4px; padding: 14px;
   border: 2px solid var(--line); border-radius: 16px;

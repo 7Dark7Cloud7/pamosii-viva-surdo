@@ -43,19 +43,19 @@
   :host{all:initial;position:fixed;z-index:2147483646;right:0;top:0;bottom:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
   .col{display:flex;flex-direction:column;align-items:flex-end;gap:10px;padding:12px 12px calc(12px + env(safe-area-inset-bottom));height:100%;box-sizing:border-box}
   .fab{display:inline-flex;align-items:center;gap:9px;min-height:48px;padding:0 16px 0 12px;border:0;border-radius:999px;
-    background:#10342F;color:#fff;font:inherit;font-weight:700;font-size:15px;cursor:pointer;box-shadow:0 8px 26px rgba(0,0,0,.28)}
-  .fab:hover{background:#1B5147}
+    background:#1D5CD6;color:#fff;font:inherit;font-weight:700;font-size:15px;cursor:pointer;box-shadow:0 8px 26px rgba(0,0,0,.28)}
+  .fab:hover{background:#2563EB}
   .fab svg{width:22px;height:22px;flex:none}
-  .fab[aria-expanded="true"]{background:#F7C948;color:#10342F}
+  .fab[aria-expanded="true"]{background:#38BDF8;color:#0F172A}
   .caixote{display:none;flex:1 1 auto;width:min(430px,calc(100vw - 24px));min-height:0;flex-direction:column;
-    background:#FFFDF7;border-radius:16px;box-shadow:0 18px 54px rgba(0,0,0,.34);overflow:hidden}
+    background:#F8FAFC;border-radius:16px;box-shadow:0 18px 54px rgba(0,0,0,.34);overflow:hidden}
   .caixote.on{display:flex}
-  .barra{display:flex;flex-wrap:wrap;gap:7px;padding:10px 12px;background:#10342F;color:#fff}
+  .barra{display:flex;flex-wrap:wrap;gap:7px;padding:10px 12px;background:#0F172A;color:#fff}
   .barra strong{flex:1 1 100%;font-size:13.5px;font-weight:700;letter-spacing:.2px}
-  .btn{min-height:40px;padding:0 13px;border-radius:11px;border:1.5px solid rgba(255,255,255,.45);
-    background:transparent;color:#fff;font:inherit;font-size:13.5px;font-weight:700;cursor:pointer}
-  .btn:hover{border-color:#F7C948;color:#F7C948}
-  .btn[aria-pressed="true"]{background:#F7C948;border-color:#F7C948;color:#10342F}
+  .btn{min-height:40px;padding:0 13px;border-radius:11px;border:1.5px solid rgba(255,255,255,.35);
+    background:rgba(255,255,255,.08);color:#fff;font:inherit;font-size:13.5px;font-weight:700;cursor:pointer}
+  .btn:hover{border-color:#60A5FA;color:#93C5FD}
+  .btn[aria-pressed="true"]{background:#2563EB;border-color:#60A5FA;color:#fff}
   .btn.x{margin-left:auto}
   .recado{margin:0;padding:9px 12px;font-size:12.5px;line-height:1.5;background:#FBEFD4;color:#8A5600}
   .recado a{color:#8A5600}

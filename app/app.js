@@ -1243,36 +1243,40 @@ function shell(conteudo, ativo) {
 /* ---------------- vista: sinalizar (Painel da Academia) ---------------- */
 function vistaSinalizar() {
   const prog = resumoProgressoAcad();
+  const bmCode = "javascript:(function(){var id='vs-ov-bm';var e=document.getElementById(id);if(e){e.remove();return;}var b=document.createElement('div');b.id=id;b.style.cssText='position:fixed;right:14px;bottom:14px;z-index:2147483647;width:min(390px,92vw);height:min(540px,80vh);border-radius:18px;overflow:hidden;box-shadow:0 20px 50px rgba(0,0,0,.45);border:2px solid #2563EB;background:#0F172A;display:flex;flex-direction:column;';var h=document.createElement('div');h.style.cssText='display:flex;justify-content:space-between;align-items:center;padding:8px 12px;color:#fff;font:700 13px system-ui;background:#1D5CD6;';h.innerHTML='<span>Viva Surdo · Overlay</span>';var x=document.createElement('button');x.textContent='×';x.style.cssText='background:rgba(255,255,255,.2);border:0;color:#fff;border-radius:6px;width:26px;height:26px;cursor:pointer;font-size:16px;';x.onclick=function(){b.remove();};h.appendChild(x);var f=document.createElement('iframe');f.src='https://viva-surdo.vercel.app/?emb=1';f.allow='microphone';f.style.cssText='flex:1;border:0;width:100%;height:100%;';b.appendChild(h);b.appendChild(f);document.body.appendChild(b);})();";
   return `
-  <section class="acad-hero-banner">
-    <div class="acad-hero-copy">
-      <p class="kicker">Academia Viva Surdo · Língua Gestual Angolana</p>
-      <h1>Aprende, traduz vídeos e explora <em>sinais</em>.</h1>
-      <p class="sub">Plataforma visual para a comunidade surda: cursos do YouTube, leitor de vídeos com intérprete 3D lado a lado, pregações e dicionário LGA.</p>
-      <div class="acad-hero-ctas">
-        <a class="bt primario" href="#/cursos">Explorar Cursos ▶</a>
-        <a class="bt sky" href="#/video">Abrir Vídeos c/ Overlay</a>
+  <div class="hero-3d-wrap" id="hero-3d">
+    <section class="acad-hero-banner">
+      <div class="hero-3d-orb" aria-hidden="true"></div>
+      <div class="acad-hero-copy">
+        <p class="kicker">Horizonte Futuro × Viva Surdo · Plataforma de Cursos</p>
+        <h1>Aprende, traduz vídeos e explora <em>sinais</em>.</h1>
+        <p class="sub">Plataforma de cursos e aprendizagem criada pela <b>Horizonte Futuro</b> em parceria com a <b>Viva Surdo</b> para os sinais: cursos do YouTube, leitor de vídeos com intérprete 3D, pregações e dicionário LGA.</p>
+        <div class="acad-hero-ctas">
+          <a class="bt primario" href="#/cursos">Explorar Cursos ▶</a>
+          <a class="bt sky" href="#/video">Abrir Vídeos c/ Overlay</a>
+        </div>
       </div>
-    </div>
-    <div class="acad-hero-stats" aria-label="Resumo da Academia">
-      <div class="acad-stat">
-        <strong>246</strong>
-        <span>Sinais LGA 3D</span>
+      <div class="acad-hero-stats" aria-label="Resumo da Academia">
+        <div class="acad-stat">
+          <strong>246</strong>
+          <span>Sinais LGA 3D</span>
+        </div>
+        <div class="acad-stat">
+          <strong>12</strong>
+          <span>Aulas Oficiais</span>
+        </div>
+        <div class="acad-stat">
+          <strong>${prog.conc}/${prog.total}</strong>
+          <span>Aulas Concluídas</span>
+        </div>
+        <div class="acad-stat">
+          <strong>5,1 MB</strong>
+          <span>Avatar Leve 3D</span>
+        </div>
       </div>
-      <div class="acad-stat">
-        <strong>12</strong>
-        <span>Aulas Oficiais</span>
-      </div>
-      <div class="acad-stat">
-        <strong>${prog.conc}/${prog.total}</strong>
-        <span>Aulas Concluídas</span>
-      </div>
-      <div class="acad-stat">
-        <strong>5,1 MB</strong>
-        <span>Avatar Leve 3D</span>
-      </div>
-    </div>
-  </section>
+    </section>
+  </div>
 
   <section class="modo-grid modo-grid-compact" aria-label="Ferramentas principais">
     <a class="modo-card compact cursos" href="#/cursos">
@@ -1350,6 +1354,44 @@ function vistaSinalizar() {
     </div>
   </section>
 
+  <section class="hub-sec" aria-label="Métodos rápidos para qualquer site ou telemóvel">
+    <div class="destaque-cab">
+      <h2>Levar a Agatha para Qualquer Site, Vídeo ou Telemóvel</h2>
+      <a class="destaque-ver" href="extensao/agatha-signer.zip" download>Descarregar Extensão (.zip) →</a>
+    </div>
+    <div class="hub-grid">
+      <article class="hub-card">
+        <span class="hub-tag">Sem instalar · 1 clique</span>
+        <h3>Bookmarklet (Qualquer Browser)</h3>
+        <p>Arrasta o botão azul abaixo para a tua barra de favoritos. Depois clica nele em qualquer site ou vídeo para abrir o overlay flutuante com texto e microfone.</p>
+        <div class="hub-acoes">
+          <a class="bt primario hub-bm-btn" href="${bmCode}" title="Arrasta para a Barra de Favoritos">Viva Surdo · Overlay</a>
+          <button type="button" class="bt" id="bt-copiar-bm">Copiar código</button>
+        </div>
+      </article>
+      <article class="hub-card">
+        <span class="hub-tag">Chrome · Edge · Brave · Firefox</span>
+        <h3>Extensão Agatha Signer</h3>
+        <p>Lê legendas automáticas no YouTube/Netflix, mensagens do WhatsApp Web, clique em texto estilo VLibras e áudio ao vivo.</p>
+        <ol class="hub-steps">
+          <li>Descarrega e extrai <code>agatha-signer.zip</code></li>
+          <li>Abre <code>chrome://extensions</code> e activa <strong>Modo programador</strong></li>
+          <li>Clica <strong>Carregar sem compactação</strong> na pasta extraída</li>
+        </ol>
+      </article>
+      <article class="hub-card">
+        <span class="hub-tag">Telemóvel Android · WhatsApp</span>
+        <h3>Overlay Flutuante Android</h3>
+        <p>Bolha flutuante por cima do WhatsApp, YouTube ou qualquer app — <strong>tocando em texto</strong> ou <strong>ouvindo áudio</strong> ao vivo.</p>
+        <ol class="hub-steps">
+          <li><strong>Tocando:</strong> activa <em>Leitor de Ecrã</em> e toca em qualquer mensagem ou legenda</li>
+          <li><strong>Ouvindo áudio:</strong> toca no <em>Microfone</em> do overlay para áudios do WhatsApp ou voz</li>
+          <li><strong>Painel Rápido:</strong> abre ou fecha a bolha em qualquer ecrã sem sair da app</li>
+        </ol>
+      </article>
+    </div>
+  </section>
+
   <details class="nota">
     <summary>O que esta glosa não é</summary>
     <p>Não é tradução para LGA. Uma glosa é uma sequência de sinais: artigos e preposições caem, o tempo vai à frente e o «não» vai ao fim — mas a ordem, o espaço e a expressão facial de um sinalizador surdo não cabem numa lista de palavras.</p>
@@ -1406,6 +1448,41 @@ function espera3d(carregados, total) {
 function ligarSinalizar(params) {
   /* O motor 3D e o GLB só carregam quando o utilizador abre um sinalizador,
      poupando megabytes a quem navega pela página inicial, cursos ou dicionário. */
+
+  const hero3d = $('#hero-3d');
+  if (hero3d && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    hero3d.addEventListener('pointermove', (e) => {
+      const r = hero3d.getBoundingClientRect();
+      if (!r.width || !r.height) return;
+      const nx = (e.clientX - r.left) / r.width - 0.5;
+      const ny = (e.clientY - r.top) / r.height - 0.5;
+      hero3d.style.setProperty('--rx', (-ny * 5.5).toFixed(2) + 'deg');
+      hero3d.style.setProperty('--ry', (nx * 6.5).toFixed(2) + 'deg');
+      hero3d.style.setProperty('--px', (nx * 18).toFixed(1) + 'px');
+      hero3d.style.setProperty('--py', (ny * 14).toFixed(1) + 'px');
+    });
+    hero3d.addEventListener('pointerleave', () => {
+      hero3d.style.setProperty('--rx', '0deg');
+      hero3d.style.setProperty('--ry', '0deg');
+      hero3d.style.setProperty('--px', '0px');
+      hero3d.style.setProperty('--py', '0px');
+    });
+  }
+
+  const btBm = $('#bt-copiar-bm');
+  if (btBm) {
+    btBm.addEventListener('click', async () => {
+      const a = $('.hub-bm-btn');
+      if (!a) return;
+      try {
+        await navigator.clipboard.writeText(a.getAttribute('href') || '');
+        btBm.textContent = '✓ Copiado!';
+        setTimeout(() => { btBm.textContent = 'Copiar código'; }, 2200);
+      } catch (e) {
+        btBm.textContent = 'Arrasta o botão azul';
+      }
+    });
+  }
 
   const caixa = $('#caixa-texto');
   const txt = $('#txt'), recado = $('#recado'), conta = $('#editor-conta');
