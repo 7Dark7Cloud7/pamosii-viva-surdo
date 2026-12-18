@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "Agatha Signer — Viva Surdo (LGA)",
+  "name": "kuzayIA Signer — Viva Surdo (LGA)",
   "version": "0.4.0",
   "description": "Overlay flutuante estilo VLibras do Viva Surdo: clica em textos, traduz vídeos (YouTube, Netflix, HTML5) ou WhatsApp Web para Língua Gestual Angolana (glosa de estudo, por validar).",
   "homepage_url": "https://viva-surdo.vercel.app/",
@@ -16,7 +16,7 @@
     "512": "icon-512.png"
   },
   "action": {
-    "default_title": "Agatha Signer — ligar/desligar o overlay",
+    "default_title": "kuzayIA Signer — ligar/desligar o overlay",
     "default_icon": { "192": "icon-192.png" }
   },
   "background": {

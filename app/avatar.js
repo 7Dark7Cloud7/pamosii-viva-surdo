@@ -176,7 +176,7 @@
     global.addEventListener('resize', redim);
 
     carregando = new Promise((ok, falha) => {
-      new THREE.GLTFLoader().load('assets/agatha-mpfb-rig.glb?v=vs147', (g) => {
+      new THREE.GLTFLoader().load('assets/agatha-mpfb-rig.glb?v=vs148', (g) => {
         montarModelo(g.scene);
         requestAnimationFrame(quadro);
         ok(API);

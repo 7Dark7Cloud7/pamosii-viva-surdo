@@ -76,16 +76,16 @@
       <circle cx="9" cy="9.5" r="1.1" fill="currentColor" stroke="none"></circle>
       <circle cx="15" cy="9.5" r="1.1" fill="currentColor" stroke="none"></circle>
     </svg>
-    <span>Agatha</span>
+    <span>kuzayIA Signer</span>
   </button>
-  <div class="caixote" id="painel" role="region" aria-label="Agatha Signer">
+  <div class="caixote" id="painel" role="region" aria-label="kuzayIA Signer">
     <div class="barra">
       <strong>Viva Surdo · Overlay</strong>
       <button class="btn" type="button" id="aponta" aria-pressed="false">👆 Clicar texto</button>
       <button class="btn" type="button" id="selec">Selecção</button>
       <button class="btn" type="button" id="video-leg" aria-pressed="false">🎬 Auto Vídeo / WhatsApp</button>
       <button class="btn" type="button" id="ao-vivo-ext" aria-pressed="false">🎤 Ouvir ao vivo</button>
-      <button class="btn x" type="button" id="fecha" aria-label="Fechar o painel do Agatha Signer">×</button>
+      <button class="btn x" type="button" id="fecha" aria-label="Fechar o painel do kuzayIA Signer">×</button>
     </div>
     <p class="recado" id="recado" hidden></p>
     <p class="recado">Glosa de estudo feita com o glossário do Pamosii, ainda <strong>A validar</strong> pela
@@ -133,7 +133,7 @@
 
   function carregarIframe() {
     iframe = document.createElement('iframe');
-    iframe.setAttribute('title', 'Agatha Signer');
+    iframe.setAttribute('title', 'kuzayIA Signer');
     iframe.setAttribute('src', WIDGET + '#/');
     iframe.setAttribute('allow', 'microphone; fullscreen');
     iframe.setAttribute('referrerpolicy', 'no-referrer-when-downgrade');
@@ -402,7 +402,7 @@
     estado.ultLeg = '';
     const b = sombra && sombra.getElementById('video-leg');
     if (b) b.setAttribute('aria-pressed', 'true');
-    aviso('Modo legendas de vídeo ligado: activa as legendas (CC) no YouTube/Netflix/leitor e a Agatha acompanha.');
+    aviso('Modo legendas de vídeo ligado: activa as legendas (CC) no YouTube/Netflix/leitor e o kuzayIA Signer acompanha.');
     clearInterval(estado.vidTimer);
     estado.vidTimer = setInterval(() => {
       if (!estado.video) return;

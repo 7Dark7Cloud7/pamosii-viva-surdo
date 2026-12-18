@@ -21,6 +21,14 @@
     ['demo', 'Exemplos 0 MB'],
   ];
 
+  const CAT_INFO = {
+    lga: { titulo: 'Língua Gestual Angolana (LGA Oficial)', desc: 'Aulas reais do canal Viva Surdo para dominar o abecedário, números, família e dia a dia.' },
+    trabalho: { titulo: 'Informática, Excel & Design (Canva)', desc: 'Competências digitais práticas para o trabalho, currículos, folhas de cálculo e cartazes.' },
+    financas: { titulo: 'Educação Financeira & Autonomia', desc: 'Gestão do orçamento familiar, poupança e planeamento económico.' },
+    fe: { titulo: 'Fé, Pregações & Reflexão (Billy Graham)', desc: 'Mensagens legendadas em português e sincronizadas com o kuzayIA Signer.' },
+    demo: { titulo: 'Exemplos Interactivos (0 MB)', desc: 'Aulas rápidas sem gastar internet móvel para praticar em qualquer lugar.' },
+  };
+
   const CURSOS_FIXOS = [
     {
       id: 'demo-basico',
@@ -269,48 +277,72 @@
     }
   }
 
+  function renderUmCartao(c, conc) {
+    const ok = conc.has(c.id);
+    const src = c.yt
+      ? 'https://i.ytimg.com/vi/' + esc(c.yt) + '/hqdefault.jpg'
+      : gerarFrameThumb(
+          c.id,
+          c.id === 'demo-billy' ? 'Billy Graham — Fé e Esperança' : 'Vídeo Básico — Dia a dia',
+          c.id === 'demo-billy' ? '#1E1B4B' : '#0F294A',
+          c.id === 'demo-billy' ? '#4C1D95' : '#1D5CD6',
+          c.id === 'demo-billy' ? 'PREGAÇÃO · 0 MB' : 'LGA BÁSICO · 0 MB'
+        );
+    const capa = `<div class="curso-capa"><img src="${src}" alt="" loading="lazy"><span class="curso-play-selo" aria-hidden="true">▶</span></div>`;
+    return `
+    <article class="curso-card cor-${esc(c.cor)}${ok ? ' feito' : ''}">
+      ${capa}
+      <div class="curso-corpo">
+        <div class="curso-topo">
+          <span class="curso-selo">${esc(c.nivel)}</span>
+          <span class="curso-dur">${esc(c.duracao)}</span>
+        </div>
+        <h2 class="curso-tit">${esc(c.titulo)}</h2>
+        <p class="curso-autor">${esc(c.autor)}</p>
+        <p class="curso-desc">${esc(c.desc)}</p>
+        <div class="curso-acoes">
+          <a class="bt primario" href="${linkCurso(c)}">Assistir c/ kuzayIA Signer ▶</a>
+          <button type="button" class="bt curso-check${ok ? ' on' : ''}" data-curso-ok="${esc(c.id)}" aria-pressed="${ok}">
+            ${ok ? '✓ Concluída' : 'Concluir'}
+          </button>
+        </div>
+      </div>
+    </article>`;
+  }
+
   function renderCartoes() {
     const q = PESQUISA.trim().toLowerCase();
     const lista = todosCursos().filter(c => {
       if (CAT && c.cat !== CAT) return false;
       if (!q) return true;
-      return (c.titulo + ' ' + c.desc + ' ' + c.autor).toLowerCase().includes(q);
+      return (c.titulo + ' ' + c.desc + ' ' + c.autor + ' ' + c.nivel).toLowerCase().includes(q);
     });
     if (!lista.length) return '<p class="vazio">Nenhum curso encontrado para este filtro.</p>';
 
     const conc = new Set(feitos());
-    return lista.map((c) => {
-      const ok = conc.has(c.id);
-      const src = c.yt
-        ? 'https://i.ytimg.com/vi/' + esc(c.yt) + '/hqdefault.jpg'
-        : gerarFrameThumb(
-            c.id,
-            c.id === 'demo-billy' ? 'Billy Graham — Fé e Esperança' : 'Vídeo Básico — Dia a dia',
-            c.id === 'demo-billy' ? '#1E1B4B' : '#0F294A',
-            c.id === 'demo-billy' ? '#4C1D95' : '#1D5CD6',
-            c.id === 'demo-billy' ? 'PREGAÇÃO · 0 MB' : 'LGA BÁSICO · 0 MB'
-          );
-      const capa = `<div class="curso-capa"><img src="${src}" alt="" loading="lazy"><span class="curso-play-selo" aria-hidden="true">▶</span></div>`;
-      return `
-      <article class="curso-card cor-${esc(c.cor)}${ok ? ' feito' : ''}">
-        ${capa}
-        <div class="curso-corpo">
-          <div class="curso-topo">
-            <span class="curso-selo">${esc(c.nivel)}</span>
-            <span class="curso-dur">${esc(c.duracao)}</span>
+    if (!CAT && !q) {
+      const ordem = ['lga', 'trabalho', 'financas', 'fe', 'demo'];
+      return ordem.map((catId) => {
+        const itens = lista.filter(c => c.cat === catId);
+        if (!itens.length) return '';
+        const info = CAT_INFO[catId] || { titulo: catId, desc: '' };
+        return `
+        <section class="curso-grupo" aria-label="${esc(info.titulo)}">
+          <div class="curso-grupo-cab">
+            <div>
+              <h2>${esc(info.titulo)} <span class="curso-grupo-num">${itens.length}</span></h2>
+              <p>${esc(info.desc)}</p>
+            </div>
+            <button type="button" class="bt curso-grupo-ver" data-curso-cat="${esc(catId)}">Ver categoria →</button>
           </div>
-          <h2 class="curso-tit">${esc(c.titulo)}</h2>
-          <p class="curso-autor">${esc(c.autor)}</p>
-          <p class="curso-desc">${esc(c.desc)}</p>
-          <div class="curso-acoes">
-            <a class="bt primario" href="${linkCurso(c)}">Assistir com sinalizador ▶</a>
-            <button type="button" class="bt curso-check${ok ? ' on' : ''}" data-curso-ok="${esc(c.id)}" aria-pressed="${ok}">
-              ${ok ? '✓ Concluída' : 'Concluir'}
-            </button>
+          <div class="cursos-grid">
+            ${itens.map(c => renderUmCartao(c, conc)).join('')}
           </div>
-        </div>
-      </article>`;
-    }).join('');
+        </section>`;
+      }).join('');
+    }
+
+    return `<div class="cursos-grid">${lista.map(c => renderUmCartao(c, conc)).join('')}</div>`;
   }
 
   function atualizarProgresso() {
@@ -324,18 +356,19 @@
   }
 
   function vista() {
-    const chips = CATS.map(([v, r]) =>
-      `<button type="button" class="chip${CAT === v ? ' on' : ''}" data-curso-cat="${esc(v)}">${esc(r)}</button>`
-    ).join('');
     const todos = todosCursos();
+    const chips = CATS.map(([v, r]) => {
+      const n = v ? todos.filter(c => c.cat === v).length : todos.length;
+      return `<button type="button" class="chip${CAT === v ? ' on' : ''}" data-curso-cat="${esc(v)}">${esc(r)} (${n})</button>`;
+    }).join('');
     const conc = feitos().filter(id => todos.some(c => c.id === id)).length;
     const pct = todos.length ? Math.round((conc / todos.length) * 100) : 0;
 
     return `
     <section class="entrada">
-      <p class="kicker">Academia Viva Surdo · Aprender com Sinais</p>
-      <h1>Cursos práticos e pregações com sinalizador em overlay.</h1>
-      <p class="sub">Escolhe uma aula oficial de LGA, aprende Excel, Canva ou Finanças para o trabalho, ou assiste a pregações de Billy Graham traduzidas no leitor.</p>
+      <p class="kicker">Horizonte Futuro × Viva Surdo · Plataforma de Cursos</p>
+      <h1>Cursos organizados por área com o kuzayIA Signer.</h1>
+      <p class="sub">Explora aulas oficiais de LGA, Excel, Canva, Finanças ou pregações de Billy Graham — tudo categorizado e pronto para assistir com o intérprete 3D em overlay.</p>
     </section>
 
     <section class="acad-prog-card" aria-label="Progresso nos cursos">
@@ -354,7 +387,7 @@
       <div class="chips" id="cursos-cats">${chips}</div>
     </section>
 
-    <section class="cursos-grid" id="cursos-grid" aria-live="polite">
+    <section class="cursos-wrap" id="cursos-grid" aria-live="polite">
       ${renderCartoes()}
     </section>`;
   }
@@ -365,14 +398,21 @@
       PESQUISA = e.target.value;
       if (grid) grid.innerHTML = renderCartoes();
     });
+    const aplicarCat = (cat) => {
+      CAT = cat || '';
+      $$('#cursos-cats [data-curso-cat]').forEach(c => c.classList.toggle('on', c.dataset.cursoCat === CAT));
+      if (grid) grid.innerHTML = renderCartoes();
+    };
     $('#cursos-cats')?.addEventListener('click', (e) => {
       const b = e.target.closest('[data-curso-cat]');
-      if (!b) return;
-      CAT = b.dataset.cursoCat;
-      $$('[data-curso-cat]').forEach(c => c.classList.toggle('on', c === b));
-      if (grid) grid.innerHTML = renderCartoes();
+      if (b) aplicarCat(b.dataset.cursoCat);
     });
     grid?.addEventListener('click', (e) => {
+      const catBtn = e.target.closest('[data-curso-cat]');
+      if (catBtn) {
+        aplicarCat(catBtn.dataset.cursoCat);
+        return;
+      }
       const b = e.target.closest('[data-curso-ok]');
       if (!b) return;
       alternarFeito(b.dataset.cursoOk);

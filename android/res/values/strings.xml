@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="nome_app">Agatha Viva Surdo</string>
+    <string name="nome_app">kuzayIA Signer</string>
 
     <string name="janela_flutuante">Janela flutuante</string>
     <string name="fechar_janela">Fechar a janela</string>
@@ -8,7 +8,7 @@
     <string name="pedir_sobreposicao">Para veres os sinais por cima de outras apps, autoriza «Mostrar sobre outras apps». Sem isso, o painel abre dentro desta aplicação.</string>
     <string name="continuar_no_app">Continuar no app</string>
     <string name="botao_autorizar">Autorizar</string>
-    <string name="sem_definicoes">Este aparelho não abriu as definições de sobreposição. Podes fazê-lo em Definições > Apps > Agatha Viva Surdo.</string>
+    <string name="sem_definicoes">Este aparelho não abriu as definições de sobreposição. Podes fazê-lo em Definições > Apps > kuzayIA Signer.</string>
     <string name="painel_falhou">Não foi possível abrir a janela flutuante.</string>
     <string name="texto_no_app">O texto já está no app. Para o veres por cima de outras apps, autoriza «Mostrar sobre outras apps».</string>
 
@@ -38,7 +38,7 @@
     <string name="permissao_sim">Sobreposição: autorizada.</string>
     <string name="permissao_nao">Sobreposição: não autorizada.</string>
 
-    <string name="notifier_titulo">Agatha Viva Surdo activo</string>
+    <string name="notifier_titulo">kuzayIA Signer activo</string>
     <string name="notifier_texto">O painel de sinais está por cima das outras apps.</string>
     <string name="notifier_canal">Painel sempre visível</string>
     <string name="notifier_fechar">Fechar o painel</string>

@@ -87,7 +87,7 @@
     ytPingTimer: 0,
     urlDireta: '',
     sinalPausado: false,
-    sinalVel: 1,
+    sinalVel: 1.35,
     cueFator: 1,
     cargaSeq: 0,
     ecraStream: null,
@@ -601,7 +601,9 @@
       desenharFallbackSvg(-1);
       return;
     }
-    const dec = Math.max(0, (seg - ST.offset) - cue.ini) * 1000 * ST.velOv * ST.sinalVel;
+    const cueDurMs = Math.max(900, (cue.fim - cue.ini) * 1000);
+    const escalaFit = (ST.total > cueDurMs) ? Math.min(2.2, ST.total / cueDurMs) : 1;
+    const dec = Math.max(0, (seg - ST.offset) - cue.ini) * 1000 * ST.velOv * ST.sinalVel * escalaFit;
     if (global.AVATAR && global.AVATAR.pronto && ST.poses && ST.poses.length && ST.total > 0) {
       const t = Math.min(ST.total - 1, dec);
       let acc = 0, idx = ST.passos.length - 1;
@@ -965,8 +967,8 @@
     ctx.fillRect(ox, oy, ow, cabH);
     ctx.fillStyle = '#E8F0FB';
     ctx.font = '700 12px system-ui, sans-serif';
-    const pal = $('#vid-ov-palavra') ? $('#vid-ov-palavra').textContent : 'Agatha · LGA';
-    ctx.fillText('Agatha · ' + pal, ox + 10, oy + 17);
+    const pal = $('#vid-ov-palavra') ? $('#vid-ov-palavra').textContent : 'kuzayIA · LGA';
+    ctx.fillText('kuzayIA Signer · ' + pal, ox + 10, oy + 17);
 
     if (global.AVATAR && global.AVATAR.pronto && global.AVATAR.canvas) {
       global.AVATAR.renderizarAgora();
@@ -1061,7 +1063,7 @@
         bt.textContent = '⏹ Parar gravação (' + fmtTempo((Date.now() - ST.gravIni) / 1000) + ')';
       }, 500);
     }
-    setStatus('A gravar o vídeo com o overlay 3D da Agatha… Clica em «Parar gravação» quando quiseres descarregar.');
+    setStatus('A gravar o vídeo com o overlay 3D do kuzayIA Signer… Clica em «Parar gravação» quando quiseres descarregar.');
   }
 
   /* ---------------- YouTube Online + Captura de Ecrã + Scan OCR ---------------- */
@@ -1266,7 +1268,7 @@
     if (ytFrame) {
       ytFrame.onload = () => iniciarHandshakeYt();
       ytFrame.src = 'https://www.youtube.com/embed/' + encodeURIComponent(idLocal) +
-        '?controls=0&modestbranding=1&rel=0&iv_load_policy=3&disablekb=1&fs=0&playsinline=1&enablejsapi=1&origin=' +
+        '?controls=1&modestbranding=1&rel=0&playsinline=1&enablejsapi=1&origin=' +
         encodeURIComponent(location.origin);
     }
 
@@ -1346,6 +1348,11 @@
         ST.ytPronto = true;
         ST.ytTocando = msg.info === 1;
         if (ST.ytTocando) mostrarPoster(false);
+      } else if (msg.event === 'onError') {
+        ST.ytTocando = false;
+        const thumbUrl = 'https://i.ytimg.com/vi/' + encodeURIComponent(ST.ytId) + '/hqdefault.jpg';
+        mostrarPoster(true, thumbUrl, ST.videoNome, 'Embed bloqueado pelo autor — usa link directo ou ficheiro');
+        setStatus('Este vídeo bloqueou a reprodução incorporada (erro YouTube ' + msg.info + '). A transcrição continua disponível ou cola um link directo.', true);
       }
     } catch (e) { /* ignora */ }
   }
@@ -2000,7 +2007,7 @@
         <div class="vid-tela-area">
           <video id="vid-player" class="vid-player" playsinline preload="metadata" hidden aria-label="Leitor de vídeo"></video>
           <div class="vid-yt-box" id="vid-yt-box" hidden>
-            <iframe id="vid-yt-frame" class="vid-yt-frame" title="Vídeo do YouTube" allow="autoplay; encrypted-media; fullscreen" allowfullscreen></iframe>
+            <iframe id="vid-yt-frame" class="vid-yt-frame" title="Vídeo do YouTube" referrerpolicy="strict-origin-when-cross-origin" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>
           </div>
           <div class="vid-audio-box" id="vid-audio-box" hidden>
             <p class="vid-audio-nome" id="vid-audio-nome">Nota de áudio</p>
@@ -2037,7 +2044,7 @@
 
       <aside class="vid-overlay tam-m" id="vid-overlay" aria-label="Janela da sinalizadora 3D">
         <div class="vid-ov-cabeca" id="vid-ov-drag" title="Arrasta para mover a janela">
-          <span class="vid-ov-titulo">Agatha · Intérprete 3D</span>
+          <span class="vid-ov-titulo">kuzayIA Signer · 3D</span>
           <span class="vid-ov-palavra" id="vid-ov-palavra">Em repouso</span>
           <button class="vid-ov-fechar" id="vid-ov-ocultar" type="button" aria-label="Ocultar janela da sinalizadora" title="Ocultar (O)">×</button>
         </div>
@@ -2048,7 +2055,7 @@
           <span class="vid-ov-glosa" id="vid-ov-glosa">—</span>
           <div class="vid-ov-acoes">
             <button type="button" class="vid-ov-mini" id="vid-ov-repetir" title="Repetir frase atual">↻</button>
-            <button type="button" class="vid-ov-mini" id="vid-ov-vel" title="Velocidade dos sinais">1×</button>
+            <button type="button" class="vid-ov-mini" id="vid-ov-vel" title="Velocidade dos sinais">1,35×</button>
             <button type="button" class="vid-ov-mini" id="vid-ov-pausa" title="Pausar/retomar sinais">⏸</button>
           </div>
         </div>
@@ -2067,45 +2074,52 @@
 
     <p class="recado vid-estado" id="vid-estado" role="status">A carregar leitor de vídeo e intérprete 3D…</p>
 
-    <section class="vid-barra" aria-label="Controlos do overlay, áudio e gravação">
+    <section class="vid-barra" aria-label="Controlos rápidos do leitor">
       <div class="vid-barra-grupo vid-atual-meta">
         <img class="vid-atual-thumb" id="vid-atual-thumb" alt="" hidden>
         <span class="vid-barra-rotulo" id="vid-nome">Nenhum filme aberto</span>
       </div>
-      <div class="vid-barra-grupo" role="group" aria-label="Posição da janela">
-        <span class="vid-lbl">Modo:</span>
+      <div class="vid-barra-grupo" role="group" aria-label="Acções principais">
         <button type="button" class="vid-chip on" data-vid-pos="lado">◫ Lado a lado</button>
-        <button type="button" class="vid-chip" data-vid-pos="br">↘ Dir</button>
-        <button type="button" class="vid-chip" data-vid-pos="bl">↙ Esq</button>
-        <button type="button" class="vid-chip" data-vid-pos="tr">↗ Sup</button>
-        <button type="button" class="vid-chip" data-vid-pos="tl">↖ Sup</button>
-      </div>
-      <div class="vid-barra-grupo" role="group" aria-label="Tamanho da janela">
-        <span class="vid-lbl">Tamanho:</span>
-        <button type="button" class="vid-chip" data-vid-tam="p">P</button>
-        <button type="button" class="vid-chip on" data-vid-tam="m">M</button>
-        <button type="button" class="vid-chip" data-vid-tam="g">G</button>
-      </div>
-      <div class="vid-barra-grupo">
-        <label class="vid-lbl" for="vid-opac">Fundo:</label>
-        <input id="vid-opac" type="range" min="60" max="100" value="${ST.opac}" aria-label="Opacidade do fundo do overlay">
-      </div>
-      <div class="vid-barra-grupo" role="group" aria-label="Sincronia das legendas">
-        <span class="vid-lbl">Sincronia:</span>
-        <button type="button" class="vid-chip" id="vid-sync-menos">−0,5s</button>
-        <span class="vid-sync-val" id="vid-sync-val">+0,0s</span>
-        <button type="button" class="vid-chip" id="vid-sync-mais">+0,5s</button>
-      </div>
-      <div class="vid-barra-grupo">
+        <button type="button" class="vid-chip" data-vid-pos="tr">↗ Overlay</button>
         <button type="button" class="vid-chip on" id="vid-cc-toggle" aria-pressed="true">Legendas CC</button>
-        <button type="button" class="vid-chip" id="vid-fullscreen">Ecrã inteiro c/ overlay</button>
-        <button type="button" class="vid-chip" id="vid-scan-btn" aria-pressed="false">Scan de texto</button>
-        <button type="button" class="vid-chip" id="vid-mic" aria-pressed="false">Microfone</button>
-        <button type="button" class="vid-chip" id="vid-transcrever-btn" disabled>Transcrever áudio (API)</button>
-        <button type="button" class="vid-chip" id="vid-extrair-audio" disabled>Extrair áudio (.wav)</button>
-        <button type="button" class="vid-chip" id="vid-gravar-boneco" disabled>Gravar com boneco (.webm)</button>
-        <button type="button" class="vid-chip" id="vid-limpar" hidden>Fechar vídeo</button>
+        <button type="button" class="vid-chip" id="vid-mic" aria-pressed="false">🎙 Ouvir áudio</button>
+        <button type="button" class="vid-chip" id="vid-fullscreen">⛶ Ecrã inteiro</button>
+        <button type="button" class="vid-chip" id="vid-limpar" hidden>Fechar</button>
       </div>
+      <details class="vid-avancado">
+        <summary>⚙ Opções avançadas (posição, tamanho, sincronia, OCR e gravação)</summary>
+        <div class="vid-avancado-grid">
+          <div class="vid-barra-grupo" role="group" aria-label="Posição da janela">
+            <span class="vid-lbl">Posição:</span>
+            <button type="button" class="vid-chip" data-vid-pos="br">↘ Inf Dir</button>
+            <button type="button" class="vid-chip" data-vid-pos="bl">↙ Inf Esq</button>
+            <button type="button" class="vid-chip" data-vid-pos="tl">↖ Sup Esq</button>
+          </div>
+          <div class="vid-barra-grupo" role="group" aria-label="Tamanho da janela">
+            <span class="vid-lbl">Tamanho:</span>
+            <button type="button" class="vid-chip" data-vid-tam="p">P</button>
+            <button type="button" class="vid-chip on" data-vid-tam="m">M</button>
+            <button type="button" class="vid-chip" data-vid-tam="g">G</button>
+          </div>
+          <div class="vid-barra-grupo">
+            <label class="vid-lbl" for="vid-opac">Fundo:</label>
+            <input id="vid-opac" type="range" min="60" max="100" value="${ST.opac}" aria-label="Opacidade do fundo do overlay">
+          </div>
+          <div class="vid-barra-grupo" role="group" aria-label="Sincronia das legendas">
+            <span class="vid-lbl">Sincronia:</span>
+            <button type="button" class="vid-chip" id="vid-sync-menos">−0,5s</button>
+            <span class="vid-sync-val" id="vid-sync-val">+0,0s</span>
+            <button type="button" class="vid-chip" id="vid-sync-mais">+0,5s</button>
+          </div>
+          <div class="vid-barra-grupo">
+            <button type="button" class="vid-chip" id="vid-scan-btn" aria-pressed="false">Scan de texto (OCR)</button>
+            <button type="button" class="vid-chip" id="vid-transcrever-btn" disabled>Transcrever áudio (API)</button>
+            <button type="button" class="vid-chip" id="vid-extrair-audio" disabled>Extrair áudio (.wav)</button>
+            <button type="button" class="vid-chip" id="vid-gravar-boneco" disabled>Gravar com boneco (.webm)</button>
+          </div>
+        </div>
+      </details>
     </section>
 
     <div class="vid-tabs" role="tablist" aria-label="Escolher fonte de vídeo">
@@ -2164,7 +2178,7 @@
         </div>
       </div>
       <div class="vid-colar-box" id="vid-colar-box" hidden>
-        <textarea id="vid-colar-txt" rows="4" placeholder="Cola aqui qualquer texto ou legenda de um vídeo para a Agatha sinalizar em blocos sincronizados…"></textarea>
+        <textarea id="vid-colar-txt" rows="4" placeholder="Cola aqui qualquer texto ou legenda de um vídeo para o kuzayIA Signer sinalizar em blocos sincronizados…"></textarea>
         <div class="vid-colar-acoes">
           <button class="bt primario" id="vid-colar-aplicar" type="button">Aplicar ao vídeo</button>
           <button class="bt" id="vid-colar-fechar" type="button">Cancelar</button>
@@ -2178,7 +2192,7 @@
     <section class="vid-ext-card" aria-label="Overlay noutros navegadores e telemóvel">
       <div class="vid-ext-info">
         <h2>Queres traduzir vídeos no YouTube, Netflix, WhatsApp Web ou noutros browsers?</h2>
-        <p>Instala a extensão <strong>Agatha Signer</strong> (Chrome, Edge, Brave, Opera e Firefox) para abrir o overlay flutuante sobre qualquer página ou vídeo, clicar em textos como no VLibras ou ouvir áudios.</p>
+        <p>Instala a extensão <strong>kuzayIA Signer</strong> (Chrome, Edge, Brave, Opera e Firefox) para abrir o overlay flutuante sobre qualquer página ou vídeo, clicar em textos como no VLibras ou ouvir áudios.</p>
       </div>
       <a class="bt primario" href="extensao/agatha-signer.zip" download>Descarregar extensão (.zip)</a>
     </section>
@@ -2417,8 +2431,8 @@
       if (ST.atual >= 0) irParaFala(ST.atual);
     });
     $('#vid-ov-vel')?.addEventListener('click', (e) => {
-      const opcoes = [0.75, 1, 1.25];
-      ST.sinalVel = opcoes[(opcoes.indexOf(ST.sinalVel) + 1) % opcoes.length] || 1;
+      const opcoes = [1, 1.35, 1.65, 2, 0.75];
+      ST.sinalVel = opcoes[(opcoes.indexOf(ST.sinalVel) + 1) % opcoes.length] || 1.35;
       e.target.textContent = String(ST.sinalVel).replace('.', ',') + '×';
     });
     $('#vid-ov-pausa')?.addEventListener('click', (e) => {

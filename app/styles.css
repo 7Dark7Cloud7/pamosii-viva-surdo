@@ -1935,8 +1935,8 @@ html.modo-clicar-sinal main .vid-cue-x:hover {
   border-radius: 14px; border: 2px solid var(--line-strong);
   background: var(--surface); color: var(--ink); font: 600 .95rem/1 var(--body);
 }
-.vid-yt-box { width: 100%; aspect-ratio: 16 / 9; background: #000; }
-.vid-yt-frame { display: block; width: 100%; height: 100%; border: 0; }
+.vid-yt-box { position: relative; width: 100%; aspect-ratio: 16 / 9; min-height: 260px; background: #0B1220; overflow: hidden; }
+.vid-yt-frame { position: absolute; inset: 0; display: block; width: 100%; height: 100%; border: 0; z-index: 1; }
 .vid-audio-box {
   padding: 36px 20px; text-align: center;
   background: linear-gradient(145deg, #0E2347 0%, #153A75 100%); color: #EEF4FF;
@@ -1944,6 +1944,13 @@ html.modo-clicar-sinal main .vid-cue-x:hover {
 .vid-audio-nome { margin: 0 0 12px; font: 800 1rem/1.3 var(--display); }
 .vid-audio-box audio { width: min(100%, 480px); }
 .vid-chip.gravando { background: #C82838; border-color: #C82838; color: #FFFFFF; }
+.vid-avancado { width: 100%; border-top: 1px solid var(--line); padding-top: 10px; margin-top: 4px; }
+.vid-avancado > summary {
+  cursor: pointer; list-style: none; font: 700 .84rem/1.3 var(--body); color: var(--muted);
+  display: inline-flex; align-items: center; gap: 6px; padding: 4px 2px;
+}
+.vid-avancado > summary::-webkit-details-marker { display: none; }
+.vid-avancado-grid { display: flex; flex-wrap: wrap; gap: 10px 14px; margin-top: 10px; }
 
 @media (max-width: 959px) {
   .vl-fab { bottom: 76px; right: 12px; }
@@ -1955,7 +1962,10 @@ html.modo-clicar-sinal main .vid-cue-x:hover {
 }
 
 
-/* ---------------- Academia Viva Surdo (3D Parallax Hero + Hub + Cursos + Vídeos) ---------------- */
+@media (min-width: 960px) {
+  .vl-fab { bottom: 76px; right: 18px; }
+  .vl-aviso { bottom: 130px; }
+}
 .hero-3d-wrap {
   perspective: 1100px;
 }
@@ -2265,10 +2275,33 @@ html.modo-clicar-sinal main .vid-cue-x:hover {
   height: 100%; border-radius: 999px; background: var(--green); transition: width .25s ease;
 }
 
+.cursos-wrap { display: flex; flex-direction: column; gap: 26px; margin-top: 18px; }
+.curso-grupo {
+  padding: 18px; border: 1.5px solid var(--line); border-radius: 22px;
+  background: var(--surface); box-shadow: 0 3px 0 var(--line);
+}
+.curso-grupo-cab {
+  display: flex; align-items: flex-start; justify-content: space-between;
+  gap: 12px; flex-wrap: wrap; margin-bottom: 14px;
+}
+.curso-grupo-cab h2 {
+  margin: 0; font-size: 1.15rem; font-weight: 800; color: var(--ink);
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+}
+.curso-grupo-cab p { margin: 4px 0 0; font-size: .88rem; color: var(--muted); }
+.curso-grupo-num {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 26px; height: 24px; padding: 0 8px; border-radius: 999px;
+  background: var(--brand); color: #FFFFFF; font-size: .78rem; font-weight: 800;
+}
+[data-tema-escuro] .curso-grupo-num {
+  background: #38BDF8; color: #071429;
+}
+.curso-grupo-ver { padding: 7px 12px; font-size: .82rem; white-space: nowrap; }
 .cursos-grid {
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px;
-  margin-top: 18px;
 }
+.curso-wrap > .cursos-grid { margin-top: 0; }
 .curso-card {
   display: flex; flex-direction: column; overflow: hidden;
   border: 2px solid var(--line); border-radius: 20px;

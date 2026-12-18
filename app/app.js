@@ -1356,7 +1356,7 @@ function vistaSinalizar() {
 
   <section class="hub-sec" aria-label="Métodos rápidos para qualquer site ou telemóvel">
     <div class="destaque-cab">
-      <h2>Levar a Agatha para Qualquer Site, Vídeo ou Telemóvel</h2>
+      <h2>Levar o kuzayIA Signer para Qualquer Site, Vídeo ou Telemóvel</h2>
       <a class="destaque-ver" href="extensao/agatha-signer.zip" download>Descarregar Extensão (.zip) →</a>
     </div>
     <div class="hub-grid">
@@ -1365,13 +1365,13 @@ function vistaSinalizar() {
         <h3>Bookmarklet (Qualquer Browser)</h3>
         <p>Arrasta o botão azul abaixo para a tua barra de favoritos. Depois clica nele em qualquer site ou vídeo para abrir o overlay flutuante com texto e microfone.</p>
         <div class="hub-acoes">
-          <a class="bt primario hub-bm-btn" href="${bmCode}" title="Arrasta para a Barra de Favoritos">Viva Surdo · Overlay</a>
+          <a class="bt primario hub-bm-btn" href="${bmCode}" title="Arrasta para a Barra de Favoritos">kuzayIA Signer · Overlay</a>
           <button type="button" class="bt" id="bt-copiar-bm">Copiar código</button>
         </div>
       </article>
       <article class="hub-card">
         <span class="hub-tag">Chrome · Edge · Brave · Firefox</span>
-        <h3>Extensão Agatha Signer</h3>
+        <h3>Extensão kuzayIA Signer</h3>
         <p>Lê legendas automáticas no YouTube/Netflix, mensagens do WhatsApp Web, clique em texto estilo VLibras e áudio ao vivo.</p>
         <ol class="hub-steps">
           <li>Descarrega e extrai <code>agatha-signer.zip</code></li>
@@ -1686,7 +1686,7 @@ function vistaFontes() {
       </span>
       <span class="fonte-copy">
         <span class="fonte-nome">LGA · ${esc(META_LGA.nome)}</span>
-        <span class="fonte-desc">Palavras lidas fotograma a fotograma nas aulas. ${LGA_COM_POSE} já abrem no palco 3D da Agatha.</span>
+        <span class="fonte-desc">Palavras lidas fotograma a fotograma nas aulas. ${LGA_COM_POSE} já abrem no palco 3D do kuzayIA Signer.</span>
         <span class="fonte-chips">
           <span>${LGA_LISTA.length} palavras</span>
           <span>${META_LGA.aulas} aulas</span>
@@ -1772,7 +1772,7 @@ function cartoesLga() {
       ? `<span class="selo-3d"${pose.aproximado ? ' data-aprox="1"' : ''}>${pose.aproximado ? '3D ≈' : '3D'}</span>`
       : '';
     const rotulo = pose
-      ? `${esc(e.palavra)} — pose 3D da Agatha${pose.aproximado ? ' (aproximação)' : ''}, ${esc(e.aula)}. Abre no palco 3D.`
+      ? `${esc(e.palavra)} — pose 3D do kuzayIA Signer${pose.aproximado ? ' (aproximação)' : ''}, ${esc(e.aula)}. Abre no palco 3D.`
       : `${esc(e.palavra)} — ${esc(e.aula)}, ${tempo}, confiança ${esc(e.confianca)}. Abre a aula no YouTube.`;
     const video = pose
       ? `<a class="cartao-video" href="${url}" target="_blank" rel="noopener noreferrer"
@@ -2044,7 +2044,7 @@ function montarBotaoVLibras() {
   aviso.id = 'vl-aviso';
   aviso.className = 'vl-aviso';
   aviso.hidden = true;
-  aviso.innerHTML = '<span>Modo clique activo: toca ou clica em qualquer texto para a Agatha sinalizar.</span><button type="button" id="vl-sair">Sair</button>';
+  aviso.innerHTML = '<span>Modo clique activo: toca ou clica em qualquer texto para o kuzayIA Signer sinalizar.</span><button type="button" id="vl-sair">Sair</button>';
 
   const definir = (on) => {
     CLICAR_SINAL = !!on;
